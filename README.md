@@ -7,7 +7,17 @@
 [![Codecov test coverage](https://codecov.io/gh/robwschlegel/heatwave3/branch/main/graph/badge.svg)](https://app.codecov.io/gh/robwschlegel/heatwave3?branch=main)
 <!-- badges: end -->
 
-**`heatwave3`** detects marine heatwaves (MHWs) and cold-spells (MCS) directly on gridded NetCDF files using the Hobday et al. (2016, 2018) definition. It is a ground-up C++ reimplementation of [**`heatwaveR`**](https://robwschlegel.github.io/heatwaveR/), designed for gridded datasets rather than individual time series.
+**`heatwave3`** detects marine heatwaves (MHWs) and cold-spells (MCS) directly on gridded NetCDF files and Zarr stores using the Hobday et al. (2016, 2018) definition. It is a ground-up C++ reimplementation of [**`heatwaveR`**](https://robwschlegel.github.io/heatwaveR/), designed for gridded datasets rather than individual time series.
+
+**One package, two languages.** `heatwave3` is both an R package and a Python package, built on the same C++ core. Both expose the same functions, with the same arguments, defaults and outputs, and their versions are pinned together so that every release has the same features in R and Python. Results are identical between the two languages, and the Python test suite checks every output against R's. The one difference is Zarr: Python reads and writes Zarr stores (local or remote) today, and R will gain this once an R Zarr library supports what heatwave3 needs. See [R and Python](#r-and-python) for installation.
+
+```r
+remotes::install_github("robwschlegel/heatwave3")   # R
+```
+
+```bash
+pip install heatwave3                                 # Python
+```
 
 ## Why heatwave3?
 
@@ -15,7 +25,7 @@ Working with large gridded ocean temperature datasets (such as OISST, OSTIA, GLO
 
 1. **C++17 implementation** of all core algorithms (climatology, event detection, categorisation, block averages)
 2. **`std::thread` parallelism** across pixels, since each pixel is independent
-3. **Direct NetCDF I/O** via libnetcdf, with no R NetCDF packages needed at runtime
+3. **Direct NetCDF I/O** via libnetcdf, with no R or Python NetCDF packages needed at runtime, plus **Zarr input and output** in Python (via xarray and zarr-python)
 
 ### Performance
 
@@ -38,36 +48,29 @@ For larger grids using daily files (Benguela region, 260 &times; 360 pixels, 16,
 - **Event categorisation** (`category3`). Hobday et al. (2018) Moderate/Strong/Severe/Extreme categories, for both MHW and MCS.
 - **Yearly aggregation** (`block_average3`) and **static threshold exceedance** (`exceedance3`).
 - **Plotting**. `event_line3`, `geom_flame3`, `geom_lolli3`, and `plot_metric3` (C++-backed spatial aggregation).
-- **Flexible input**. Single multi-timestep NetCDF file, directory of daily files, or explicit file vector.
+- **Flexible input**. Single multi-timestep NetCDF file, directory of daily files, or explicit file vector; in Python also a local or remote Zarr store (HTTPS or S3, Zarr v2 and v3).
 - **Automatic dimension detection**. Identifies lon/lat/time/depth/temperature from CF attributes, standard names, and units (works with GHRSST, OISST, OSTIA, ERA5, CMIP6, NEMO, GLORYS).
 - **Progress reporting**. Percentage-complete updates during long climatology and detection runs.
-- **NetCDF-native output, exported on demand**. The compute functions always write gridded NetCDF; `hw3_export()` reads any product back into R or converts it to CSV, RDS, or Parquet, with optional variable and lon/lat/time/depth subsetting.
+- **NetCDF-native output, exported on demand**. The compute functions always write gridded NetCDF; `hw3_export()` reads any product back into R or Python or converts it to CSV, RDS (R), Parquet, or Zarr (Python), with optional variable and lon/lat/time/depth subsetting. In Python, `zarr_out` on `ts2clm3()`, `detect_event3()` and `detect3()` also writes a Zarr copy of each product.
 - **Numerical equivalence**. Climatology and event metrics match **`heatwaveR`** to rounding precision, validated pixel-by-pixel.
 
-## Python
+## R and Python
 
-A Python package with the same functions, arguments and outputs, built on the same C++ core, is on PyPI. Its version is pinned to the R package's, so both have the same features, with one exception: Python also reads and writes Zarr stores (local or remote), which R will gain once an R Zarr library supports what heatwave3 needs.
+The Python package has the same functions, arguments and outputs as the R package, built on the same C++ core, and is on PyPI. Its version is pinned to the R package's, so both have the same features, with one exception: Python also reads and writes Zarr stores (local or remote), which R will gain once an R Zarr library supports what heatwave3 needs. The rest of this README uses R; every example has a direct Python equivalent.
 
 ```bash
-pip install heatwave3
+pip install heatwave3            # NetCDF only
+pip install "heatwave3[zarr]"    # adds Zarr input and output
 ```
 
 ```python
 import heatwave3 as hw3
 out = hw3.detect3("sst.nc", "run1", ("1982-01-01", "2011-12-31"), category=True)
 events = hw3.hw3_export(out["events"])   # a pandas DataFrame
+hw3.hw3_export(out["clim"], file_out="run1_clim.zarr")   # NetCDF product to Zarr
 ```
 
 Documentation: <https://heatwave3.readthedocs.io>. The source is in [`python/`](https://github.com/robwschlegel/heatwave3/tree/main/python).
-
-## Installation
-
-The package is not yet up on CRAN, though there are plans to get it there. For the time being it can be installed directly from GitHub with:
-
-```r
-# install.packages("remotes")
-remotes::install_github("robwschlegel/heatwave3")
-```
 
 ### System requirements
 

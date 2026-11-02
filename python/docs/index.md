@@ -15,8 +15,8 @@ code moves between the two languages almost line for line.
 ```{note}
 The Python and R packages share one version number: heatwave3 1.5.0 has the
 same functions and outputs in both languages, and the test suite checks every
-output against the R package. The one difference is Zarr input, which only
-Python reads (see "Differences" in [R to Python](r-to-python.md)).
+output against the R package. The one difference is Zarr input and output,
+which only Python has (see "Differences" in [R to Python](r-to-python.md)).
 ```
 
 ## Installation

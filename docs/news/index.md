@@ -170,8 +170,10 @@ heatwaveR is the reference for every heatwave3 output. On the bundled
 event metrics, the event categories with `p_moderate` to `p_extreme`,
 and the daily categories are now identical to
 [`heatwaveR::ts2clm()`](https://robwschlegel.github.io/heatwaveR/reference/ts2clm.html),
-`detect_event()` and `category()`. Files written by earlier versions
-differ; regenerate them.
+[`detect_event()`](https://robwschlegel.github.io/heatwaveR/reference/detect_event.html)
+and
+[`category()`](https://robwschlegel.github.io/heatwaveR/reference/category.html).
+Files written by earlier versions differ; regenerate them.
 
 - **`p_moderate`, `p_strong`, `p_severe`, `p_extreme`** are now, as in
   [`heatwaveR::category()`](https://robwschlegel.github.io/heatwaveR/reference/category.html),

@@ -155,6 +155,12 @@ variables, types, attributes and chunk shape, so it opens with
 DataFrame, or writes it to a `.csv` or `.parquet` file. The product type is
 detected from the file.
 
+The climatology and the event metrics are stored as packed integers
+(`scale_factor` of 0.0001 with the default rounding), which heatwave3 reads
+back exactly. Other readers, `xarray.open_dataset()` included, decode them by
+multiplying by `scale_factor`, which can differ from heatwave3's values in the
+last bit (about 1e-16); rounding to 4 decimals restores them exactly.
+
 ```python
 events = hw3.hw3_export(event_file)
 events[["lon", "lat", "event_no", "date_start", "date_end",

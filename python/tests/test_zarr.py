@@ -215,7 +215,10 @@ def test_is_zarr(tmp_path, stores):
 # Climatologies stored as Zarr
 
 def clim_to_zarr(clim_nc, store, transpose=None):
-    ds = xr.open_dataset(clim_nc)
+    # As stored (packed int32 with scale_factor), as write_zarr() copies it:
+    # xarray's decoding multiplies by scale_factor, which differs from the
+    # stored values in the last bit for ~30% of them
+    ds = xr.open_dataset(clim_nc, mask_and_scale=False)
     if transpose:
         ds = ds.transpose(*transpose)
     for v in ds.variables:

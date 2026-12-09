@@ -4,6 +4,7 @@
 #include <netcdf.h>
 #include <cstring>
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <stdexcept>
 #include <sstream>
@@ -43,6 +44,67 @@ static bool nc_get_att_str(int ncid, int varid, const char* name, std::string& o
 // Write a text attribute, taking its length from the text (no trailing null)
 static void nc_put_att_str(int ncid, int varid, const char* name, const char* value) {
     nc_put_att_text(ncid, varid, name, std::strlen(value), value);
+}
+
+// ---- Reading real-valued variables, whatever their storage type ----
+
+// How packed values (scale_factor / add_offset) are decoded
+enum class Unpack {
+    CF,      // raw * scale_factor + add_offset, as other CF readers decode
+             // (input data, so results match those of R and Python readers)
+    DECIMAL  // raw / (1 / scale_factor) + add_offset when 1 / scale_factor is
+             // an integer: exact for values rounded to that many decimals, as
+             // heatwave3's products are (raw * 1e-4 is off by one ulp in ~30%
+             // of values); otherwise as CF
+};
+
+// Reads variable `vid` (whole when `start` is null, else the hyperslab
+// start/count; `n` values) into `out` as double, from any numeric storage
+// type. Values equal to _FillValue (without one, the type's netCDF default
+// fill, except for byte types) and NaN become NA; then scale_factor and
+// add_offset are applied when present.
+static void get_real(int ncid, int vid, const size_t* start, const size_t* count,
+                     double* out, size_t n, Unpack mode, const std::string& what) {
+    if (start) nc_check(nc_get_vara_double(ncid, vid, start, count, out), what);
+    else nc_check(nc_get_var_double(ncid, vid, out), what);
+
+    nc_type vt;
+    nc_check(nc_inq_vartype(ncid, vid, &vt), what);
+    double fill = 0;
+    bool has_fill = nc_get_att_double(ncid, vid, "_FillValue", &fill) == NC_NOERR;
+    if (!has_fill) {
+        has_fill = true;
+        switch (vt) {
+        case NC_SHORT:  fill = NC_FILL_SHORT; break;
+        case NC_USHORT: fill = NC_FILL_USHORT; break;
+        case NC_INT:    fill = NC_FILL_INT; break;
+        case NC_UINT:   fill = NC_FILL_UINT; break;
+        case NC_INT64:  fill = static_cast<double>(NC_FILL_INT64); break;
+        case NC_UINT64: fill = static_cast<double>(NC_FILL_UINT64); break;
+        case NC_FLOAT:  fill = NC_FILL_FLOAT; break;
+        case NC_DOUBLE: fill = NC_FILL_DOUBLE; break;
+        default:        has_fill = false;   // NC_BYTE, NC_UBYTE
+        }
+    }
+    double scale = 1.0, offset = 0.0;
+    bool has_scale = nc_get_att_double(ncid, vid, "scale_factor", &scale) == NC_NOERR;
+    bool has_offset = nc_get_att_double(ncid, vid, "add_offset", &offset) == NC_NOERR;
+    double divisor = 0.0;   // > 0: decode by division
+    if (mode == Unpack::DECIMAL && has_scale && scale > 0) {
+        double inv = std::round(1.0 / scale);
+        if (inv >= 1.0 && std::fabs(1.0 / scale - inv) <= 1e-9 * inv) divisor = inv;
+    }
+
+    for (size_t i = 0; i < n; ++i) {
+        double v = out[i];
+        if (std::isnan(v) || (has_fill && v == fill)) {
+            out[i] = NA_DOUBLE;
+        } else if (divisor > 0) {
+            out[i] = v / divisor + offset;
+        } else if (has_scale || has_offset) {
+            out[i] = v * scale + offset;
+        }
+    }
 }
 
 // ---- CF time parsing ----
@@ -395,21 +457,6 @@ GridData read_sst_netcdf(const std::string& file_in,
     gd.time_days.assign(full_jd.begin() + time_start,
                         full_jd.begin() + time_start + time_count);
 
-    // Get scale_factor, add_offset, _FillValue
-    double scale_factor = 1.0, add_offset = 0.0;
-    nc_get_att_double(ncid, varid, "scale_factor", &scale_factor);
-    nc_get_att_double(ncid, varid, "add_offset", &add_offset);
-
-    nc_type var_type;
-    nc_check(nc_inq_vartype(ncid, varid, &var_type), "inq vartype");
-
-    short fill_short = NC_FILL_SHORT;
-    float fill_float = NC_FILL_FLOAT;
-    double fill_double = NC_FILL_DOUBLE;
-    nc_get_att_short(ncid, varid, "_FillValue", &fill_short);
-    nc_get_att_float(ncid, varid, "_FillValue", &fill_float);
-    nc_get_att_double(ncid, varid, "_FillValue", &fill_double);
-
     // Resolve the depth hyperslab window (only meaningful if depth_dimid >= 0):
     //   - depth_range_requested: contiguous index range covering
     //     [depth_min, depth_max] in the file's own depth coordinate values.
@@ -442,37 +489,9 @@ GridData read_sst_netcdf(const std::string& file_in,
     size_t total = lon_count * lat_count * time_count * depth_count;
     gd.sst.resize(total);
 
-    if (var_type == NC_SHORT || var_type == NC_BYTE) {
-        std::vector<short> raw(total);
-        nc_check(nc_get_vara_short(ncid, varid, start.data(), count.data(), raw.data()),
-                 "get sst data");
-        for (size_t i = 0; i < total; ++i) {
-            if (raw[i] == fill_short) {
-                gd.sst[i] = NA_DOUBLE;
-            } else {
-                gd.sst[i] = static_cast<double>(raw[i]) * scale_factor + add_offset;
-            }
-        }
-    } else if (var_type == NC_FLOAT) {
-        std::vector<float> raw(total);
-        nc_check(nc_get_vara_float(ncid, varid, start.data(), count.data(), raw.data()),
-                 "get sst data");
-        for (size_t i = 0; i < total; ++i) {
-            if (raw[i] == fill_float || std::isnan(raw[i])) {
-                gd.sst[i] = NA_DOUBLE;
-            } else {
-                gd.sst[i] = static_cast<double>(raw[i]) * scale_factor + add_offset;
-            }
-        }
-    } else {
-        nc_check(nc_get_vara_double(ncid, varid, start.data(), count.data(), gd.sst.data()),
-                 "get sst data");
-        for (size_t i = 0; i < total; ++i) {
-            if (gd.sst[i] == fill_double || std::isnan(gd.sst[i])) {
-                gd.sst[i] = NA_DOUBLE;
-            }
-        }
-    }
+    // Any numeric storage type; packed values decoded as CF readers do
+    get_real(ncid, varid, start.data(), count.data(), gd.sst.data(), total,
+             Unpack::CF, "get sst data");
 
     // Set the depth axis on the output before reordering (needed for the
     // pixel formula below).
@@ -540,6 +559,66 @@ GridData read_sst_netcdf(const std::string& file_in,
 // zlib compression (with the shuffle filter) at the requested level; none at 0
 static void def_deflate(int ncid, int varid, const WriteOpts& wo) {
     if (wo.compression > 0) nc_def_var_deflate(ncid, varid, 1, 1, wo.compression);
+}
+
+// ---- Packed storage of real-valued products ----
+
+// The climatology and the event metrics are stored as int32 with
+// scale_factor 10^-d, d the fewest decimals (0 to 9) that hold every value
+// of the variable exactly: decoded by division (get_real, Unpack::DECIMAL)
+// they equal the doubles computed. Rounded outputs (roundClm, roundRes) fit;
+// a variable that no d fits (not rounded, or beyond the int32 range) is
+// stored as double instead.
+struct Packed {
+    bool ok = false;      // false: store as double
+    int decimals = 0;
+    std::vector<int> k;   // packed values, NC_FILL_INT for NA
+};
+
+static Packed pack_exact(const double* x, size_t n) {
+    Packed p;
+    double pow10 = 1.0;
+    for (int d = 0; d <= 9; ++d, pow10 *= 10.0) {
+        bool fits = true;
+        for (size_t i = 0; i < n && fits; ++i) {
+            if (std::isnan(x[i])) continue;
+            double k = std::round(x[i] * pow10);
+            // NC_FILL_INT (-2147483647) is reserved for NA
+            fits = std::fabs(k) <= 2147483646.0 && k / pow10 == x[i];
+        }
+        if (!fits) continue;
+        p.ok = true;
+        p.decimals = d;
+        p.k.resize(n);
+        for (size_t i = 0; i < n; ++i)
+            p.k[i] = std::isnan(x[i]) ? NC_FILL_INT
+                                      : static_cast<int>(std::round(x[i] * pow10));
+        return p;
+    }
+    return p;
+}
+
+// Defines real-valued variable `name`: int32 with scale_factor and
+// _FillValue when `p` packs it, else double. Always writes scale_factor for
+// packed variables (also 1 for d = 0), which marks them as real-valued.
+static int def_real_var(int ncid, const char* name, int ndims, const int* dims,
+                        const Packed& p) {
+    int vid;
+    nc_check(nc_def_var(ncid, name, p.ok ? NC_INT : NC_DOUBLE, ndims, dims, &vid),
+             std::string("def var ") + name);
+    if (p.ok) {
+        double scale = std::pow(10.0, -p.decimals);
+        nc_put_att_double(ncid, vid, "scale_factor", NC_DOUBLE, 1, &scale);
+        int fill = NC_FILL_INT;
+        nc_put_att_int(ncid, vid, "_FillValue", NC_INT, 1, &fill);
+    }
+    return vid;
+}
+
+// The chunk source of a real-valued variable: its packed values or doubles
+static ChunkSrc real_src(const char* name, const Packed& p, const double* x) {
+    if (p.ok) return {name, p.k.data(), ChunkSrc::INT};
+    return {name, x, ChunkSrc::DOUBLE};
 }
 
 // A gridded data variable to store: its netCDF id and its source array
@@ -649,9 +728,12 @@ void write_clim_netcdf(const std::string& file_out,
     int dims4[4] = {lon_dimid, lat_dimid, depth_dimid, doy_dimid};
     int ndims_data = has_depth ? 4 : 3;
     int* dims_data = has_depth ? dims4 : dims3;
-    int seas_varid, thresh_varid, var_varid;
-    nc_check(nc_def_var(ncid, "seas", NC_DOUBLE, ndims_data, dims_data, &seas_varid), "def var seas");
-    nc_check(nc_def_var(ncid, "thresh", NC_DOUBLE, ndims_data, dims_data, &thresh_varid), "def var thresh");
+    int var_varid;
+    Packed p_seas = pack_exact(seas.data(), seas.size());
+    Packed p_thresh = pack_exact(thresh.data(), thresh.size());
+    Packed p_var = has_var ? pack_exact(var.data(), var.size()) : Packed();
+    int seas_varid = def_real_var(ncid, "seas", ndims_data, dims_data, p_seas);
+    int thresh_varid = def_real_var(ncid, "thresh", ndims_data, dims_data, p_thresh);
 
     nc_put_att_str(ncid, seas_varid, "long_name", "seasonal climatology");
     nc_put_att_text(ncid, seas_varid, "units", temp_units.size(), temp_units.c_str());
@@ -663,7 +745,7 @@ void write_clim_netcdf(const std::string& file_out,
     def_deflate(ncid, thresh_varid, wo);
 
     if (has_var) {
-        nc_check(nc_def_var(ncid, "var", NC_DOUBLE, ndims_data, dims_data, &var_varid), "def var var");
+        var_varid = def_real_var(ncid, "var", ndims_data, dims_data, p_var);
         nc_put_att_str(ncid, var_varid, "long_name", "variance climatology");
         def_deflate(ncid, var_varid, wo);
     }
@@ -704,9 +786,9 @@ void write_clim_netcdf(const std::string& file_out,
     // [lon][lat][doy] (3D) or [lon][lat][depth][doy] (4D). Same order in
     // both cases, so write directly with no reordering.
     std::vector<GridPut> grid = {
-        {seas_varid, {"seas", seas.data(), ChunkSrc::DOUBLE}},
-        {thresh_varid, {"thresh", thresh.data(), ChunkSrc::DOUBLE}}};
-    if (has_var) grid.push_back({var_varid, {"var", var.data(), ChunkSrc::DOUBLE}});
+        {seas_varid, real_src("seas", p_seas, seas.data())},
+        {thresh_varid, real_src("thresh", p_thresh, thresh.data())}};
+    if (has_var) grid.push_back({var_varid, real_src("var", p_var, var.data())});
     put_gridded_and_close(ncid, file_out, grid, wo);
 }
 
@@ -816,18 +898,18 @@ ClimData read_clim_netcdf(const std::string& clim_file, const SubsetSpec& region
     size_t total = lon_count * lat_count * static_cast<size_t>(cd.ndepth) * ndoy;
     cd.seas.resize(total);
     cd.thresh.resize(total);
-    nc_check(nc_get_vara_double(ncid, seas_varid, start.data(), count.data(), cd.seas.data()),
-             "get seas");
-    nc_check(nc_get_vara_double(ncid, thresh_varid, start.data(), count.data(),
-                                cd.thresh.data()), "get thresh");
+    get_real(ncid, seas_varid, start.data(), count.data(), cd.seas.data(), total,
+             Unpack::DECIMAL, "get seas");
+    get_real(ncid, thresh_varid, start.data(), count.data(), cd.thresh.data(), total,
+             Unpack::DECIMAL, "get thresh");
 
     // Check for var
     int var_varid;
     if (nc_inq_varid(ncid, "var", &var_varid) == NC_NOERR) {
         check_clim_dims(ncid, var_varid, "var", want, clim_file);
         cd.var.resize(total);
-        nc_check(nc_get_vara_double(ncid, var_varid, start.data(), count.data(),
-                                    cd.var.data()), "get var");
+        get_real(ncid, var_varid, start.data(), count.data(), cd.var.data(), total,
+                 Unpack::DECIMAL, "get var");
     }
 
     nc_close(ncid);
@@ -851,7 +933,8 @@ EventData read_event_netcdf(const std::string& event_file) {
         int vid;
         nc_check(nc_inq_varid(ncid, name, &vid), std::string("inq ") + name);
         v.resize(nevents);
-        nc_check(nc_get_var_double(ncid, vid, v.data()), std::string("get ") + name);
+        get_real(ncid, vid, nullptr, nullptr, v.data(), nevents, Unpack::DECIMAL,
+                 std::string("get ") + name);
     };
     auto read_ivec = [&](const char* name, std::vector<int>& v) {
         int vid;
@@ -895,7 +978,8 @@ EventData read_event_netcdf(const std::string& event_file) {
         int vid;
         if (nc_inq_varid(ncid, name, &vid) == NC_NOERR) {
             v.resize(nevents);
-            nc_get_var_double(ncid, vid, v.data());
+            get_real(ncid, vid, nullptr, nullptr, v.data(), nevents, Unpack::DECIMAL,
+                     std::string("get ") + name);
         }
     };
 
@@ -955,89 +1039,6 @@ void write_event_netcdf(const std::string& file_out,
     size_t nevents = events.size();
     bool has_depth = !event_depth.empty();
 
-    // Define event dimension
-    int event_dimid;
-    nc_check(nc_def_dim(ncid, "event", nevents, &event_dimid), "def dim event");
-
-    // Helper to define and register a double variable on event dim
-    auto def_dvar = [&](const char* name, const char* long_name, const char* units) -> int {
-        int vid;
-        nc_check(nc_def_var(ncid, name, NC_DOUBLE, 1, &event_dimid, &vid), name);
-        nc_put_att_text(ncid, vid, "long_name", strlen(long_name), long_name);
-        if (units) nc_put_att_text(ncid, vid, "units", strlen(units), units);
-        def_deflate(ncid, vid, wo);
-        return vid;
-    };
-    auto def_ivar = [&](const char* name, const char* long_name, const char* units) -> int {
-        int vid;
-        nc_check(nc_def_var(ncid, name, NC_INT, 1, &event_dimid, &vid), name);
-        nc_put_att_text(ncid, vid, "long_name", strlen(long_name), long_name);
-        if (units) nc_put_att_text(ncid, vid, "units", strlen(units), units);
-        def_deflate(ncid, vid, wo);
-        return vid;
-    };
-
-    int v_lon = def_dvar("lon", "longitude", "degrees_east");
-    int v_lat = def_dvar("lat", "latitude", "degrees_north");
-    int v_pixel = def_ivar("pixel_index", "pixel index (ilon * nlat + ilat)", nullptr);
-    int v_eno = def_ivar("event_no", "event number within pixel", nullptr);
-    int v_ds = def_ivar("date_start", "start date", "days since reference");
-    int v_dp = def_ivar("date_peak", "peak date", "days since reference");
-    int v_de = def_ivar("date_end", "end date", "days since reference");
-    int v_dur = def_ivar("duration", "event duration", "days");
-    std::string cumulative_units = temp_units + " days";
-    std::string rate_units = temp_units + "/day";
-    int v_im = def_dvar("intensity_mean", "mean intensity", temp_units.c_str());
-    int v_ix = def_dvar("intensity_max", "maximum intensity", temp_units.c_str());
-    int v_iv = def_dvar("intensity_var", "intensity variability", temp_units.c_str());
-    int v_ic = def_dvar("intensity_cumulative", "cumulative intensity", cumulative_units.c_str());
-    int v_imrt = def_dvar("intensity_mean_relThresh", "mean intensity rel. threshold", temp_units.c_str());
-    int v_ixrt = def_dvar("intensity_max_relThresh", "max intensity rel. threshold", temp_units.c_str());
-    int v_ivrt = def_dvar("intensity_var_relThresh", "intensity var rel. threshold", temp_units.c_str());
-    int v_icrt = def_dvar("intensity_cumulative_relThresh", "cumulative intensity rel. threshold", cumulative_units.c_str());
-    int v_ima = def_dvar("intensity_mean_abs", "mean absolute intensity", temp_units.c_str());
-    int v_ixa = def_dvar("intensity_max_abs", "max absolute intensity", temp_units.c_str());
-    int v_iva = def_dvar("intensity_var_abs", "absolute intensity variability", temp_units.c_str());
-    int v_ica = def_dvar("intensity_cumulative_abs", "cumulative absolute intensity", cumulative_units.c_str());
-    int v_ro = def_dvar("rate_onset", "onset rate", rate_units.c_str());
-    int v_rd = def_dvar("rate_decline", "decline rate", rate_units.c_str());
-    int v_cat = def_ivar("category", "event category", nullptr);
-    int v_pm = def_dvar("p_moderate", "proportion moderate", nullptr);
-    int v_ps = def_dvar("p_strong", "proportion strong", nullptr);
-    int v_pv = def_dvar("p_severe", "proportion severe", nullptr);
-    int v_pe = def_dvar("p_extreme", "proportion extreme", nullptr);
-    int v_sea = def_ivar("season", "peak season", nullptr);
-    int v_depth = has_depth ? def_dvar("depth", "depth", "m") : -1;
-
-    // Reference date attribute
-    int ref_y, ref_m, ref_d;
-    jd_to_date(ref_date_jd, ref_y, ref_m, ref_d);
-    char ref_str[32];
-    snprintf(ref_str, sizeof(ref_str), "%04d-%02d-%02d", ref_y, ref_m, ref_d);
-    std::string ref_units = std::string("days since ") + ref_str;
-    nc_put_att_text(ncid, v_ds, "units", ref_units.size(), ref_units.c_str());
-    nc_put_att_text(ncid, v_dp, "units", ref_units.size(), ref_units.c_str());
-    nc_put_att_text(ncid, v_de, "units", ref_units.size(), ref_units.c_str());
-
-    // Global attributes
-    nc_put_att_text(ncid, NC_GLOBAL, "source_file",
-                    source_file.size(), source_file.c_str());
-    nc_put_att_text(ncid, NC_GLOBAL, "climatology_file",
-                    clim_file.size(), clim_file.c_str());
-    nc_put_att_int(ncid, NC_GLOBAL, "minDuration", NC_INT, 1, &minDuration);
-    nc_put_att_int(ncid, NC_GLOBAL, "maxGap", NC_INT, 1, &maxGap);
-    int cs = coldSpells ? 1 : 0;
-    nc_put_att_int(ncid, NC_GLOBAL, "coldSpells", NC_INT, 1, &cs);
-    const char* conv = "CF-1.8";
-    nc_put_att_text(ncid, NC_GLOBAL, "Conventions", 6, conv);
-    const char* created_by = "heatwave3";
-    nc_put_att_text(ncid, NC_GLOBAL, "created_by", 9, created_by);
-    const char* hemi = southHemisphere ? "south" : "north";
-    nc_put_att_text(ncid, NC_GLOBAL, "hemisphere", strlen(hemi), hemi);
-    nc_put_att_text(ncid, NC_GLOBAL, "hw3_product", 6, "events");
-
-    nc_check(nc_enddef(ncid), "enddef");
-
     // Extract fields into contiguous arrays
     std::vector<int> eno(nevents), dur(nevents);
     std::vector<double> im(nevents), ix(nevents), iv(nevents), ic(nevents);
@@ -1073,6 +1074,100 @@ void write_event_netcdf(const std::string& file_out,
         sea[i] = e.season;
     }
 
+    // Define event dimension
+    int event_dimid;
+    nc_check(nc_def_dim(ncid, "event", nevents, &event_dimid), "def dim event");
+
+    // Helper to define and register a double variable on event dim
+    auto def_dvar = [&](const char* name, const char* long_name, const char* units) -> int {
+        int vid;
+        nc_check(nc_def_var(ncid, name, NC_DOUBLE, 1, &event_dimid, &vid), name);
+        nc_put_att_text(ncid, vid, "long_name", strlen(long_name), long_name);
+        if (units) nc_put_att_text(ncid, vid, "units", strlen(units), units);
+        def_deflate(ncid, vid, wo);
+        return vid;
+    };
+    // An event metric: packed int32 when exact (pack_exact), else double
+    std::map<std::string, Packed> packs;
+    auto def_mvar = [&](const char* name, const char* long_name, const char* units,
+                        const std::vector<double>& x) -> int {
+        Packed& pk = packs[name] = pack_exact(x.data(), nevents);
+        int vid = def_real_var(ncid, name, 1, &event_dimid, pk);
+        nc_put_att_text(ncid, vid, "long_name", strlen(long_name), long_name);
+        if (units) nc_put_att_text(ncid, vid, "units", strlen(units), units);
+        def_deflate(ncid, vid, wo);
+        return vid;
+    };
+    auto def_ivar = [&](const char* name, const char* long_name, const char* units) -> int {
+        int vid;
+        nc_check(nc_def_var(ncid, name, NC_INT, 1, &event_dimid, &vid), name);
+        nc_put_att_text(ncid, vid, "long_name", strlen(long_name), long_name);
+        if (units) nc_put_att_text(ncid, vid, "units", strlen(units), units);
+        def_deflate(ncid, vid, wo);
+        return vid;
+    };
+
+    int v_lon = def_dvar("lon", "longitude", "degrees_east");
+    int v_lat = def_dvar("lat", "latitude", "degrees_north");
+    int v_pixel = def_ivar("pixel_index", "pixel index (ilon * nlat + ilat)", nullptr);
+    int v_eno = def_ivar("event_no", "event number within pixel", nullptr);
+    int v_ds = def_ivar("date_start", "start date", "days since reference");
+    int v_dp = def_ivar("date_peak", "peak date", "days since reference");
+    int v_de = def_ivar("date_end", "end date", "days since reference");
+    int v_dur = def_ivar("duration", "event duration", "days");
+    std::string cumulative_units = temp_units + " days";
+    std::string rate_units = temp_units + "/day";
+    int v_im = def_mvar("intensity_mean", "mean intensity", temp_units.c_str(), im);
+    int v_ix = def_mvar("intensity_max", "maximum intensity", temp_units.c_str(), ix);
+    int v_iv = def_mvar("intensity_var", "intensity variability", temp_units.c_str(), iv);
+    int v_ic = def_mvar("intensity_cumulative", "cumulative intensity", cumulative_units.c_str(), ic);
+    int v_imrt = def_mvar("intensity_mean_relThresh", "mean intensity rel. threshold", temp_units.c_str(), imrt);
+    int v_ixrt = def_mvar("intensity_max_relThresh", "max intensity rel. threshold", temp_units.c_str(), ixrt);
+    int v_ivrt = def_mvar("intensity_var_relThresh", "intensity var rel. threshold", temp_units.c_str(), ivrt);
+    int v_icrt = def_mvar("intensity_cumulative_relThresh", "cumulative intensity rel. threshold", cumulative_units.c_str(), icrt);
+    int v_ima = def_mvar("intensity_mean_abs", "mean absolute intensity", temp_units.c_str(), ima);
+    int v_ixa = def_mvar("intensity_max_abs", "max absolute intensity", temp_units.c_str(), ixa);
+    int v_iva = def_mvar("intensity_var_abs", "absolute intensity variability", temp_units.c_str(), iva);
+    int v_ica = def_mvar("intensity_cumulative_abs", "cumulative absolute intensity", cumulative_units.c_str(), ica);
+    int v_ro = def_mvar("rate_onset", "onset rate", rate_units.c_str(), ro);
+    int v_rd = def_mvar("rate_decline", "decline rate", rate_units.c_str(), rd);
+    int v_cat = def_ivar("category", "event category", nullptr);
+    int v_pm = def_mvar("p_moderate", "proportion moderate", nullptr, pm);
+    int v_ps = def_mvar("p_strong", "proportion strong", nullptr, ps);
+    int v_pv = def_mvar("p_severe", "proportion severe", nullptr, pv2);
+    int v_pe = def_mvar("p_extreme", "proportion extreme", nullptr, pex);
+    int v_sea = def_ivar("season", "peak season", nullptr);
+    int v_depth = has_depth ? def_dvar("depth", "depth", "m") : -1;
+
+    // Reference date attribute
+    int ref_y, ref_m, ref_d;
+    jd_to_date(ref_date_jd, ref_y, ref_m, ref_d);
+    char ref_str[32];
+    snprintf(ref_str, sizeof(ref_str), "%04d-%02d-%02d", ref_y, ref_m, ref_d);
+    std::string ref_units = std::string("days since ") + ref_str;
+    nc_put_att_text(ncid, v_ds, "units", ref_units.size(), ref_units.c_str());
+    nc_put_att_text(ncid, v_dp, "units", ref_units.size(), ref_units.c_str());
+    nc_put_att_text(ncid, v_de, "units", ref_units.size(), ref_units.c_str());
+
+    // Global attributes
+    nc_put_att_text(ncid, NC_GLOBAL, "source_file",
+                    source_file.size(), source_file.c_str());
+    nc_put_att_text(ncid, NC_GLOBAL, "climatology_file",
+                    clim_file.size(), clim_file.c_str());
+    nc_put_att_int(ncid, NC_GLOBAL, "minDuration", NC_INT, 1, &minDuration);
+    nc_put_att_int(ncid, NC_GLOBAL, "maxGap", NC_INT, 1, &maxGap);
+    int cs = coldSpells ? 1 : 0;
+    nc_put_att_int(ncid, NC_GLOBAL, "coldSpells", NC_INT, 1, &cs);
+    const char* conv = "CF-1.8";
+    nc_put_att_text(ncid, NC_GLOBAL, "Conventions", 6, conv);
+    const char* created_by = "heatwave3";
+    nc_put_att_text(ncid, NC_GLOBAL, "created_by", 9, created_by);
+    const char* hemi = southHemisphere ? "south" : "north";
+    nc_put_att_text(ncid, NC_GLOBAL, "hemisphere", strlen(hemi), hemi);
+    nc_put_att_text(ncid, NC_GLOBAL, "hw3_product", 6, "events");
+
+    nc_check(nc_enddef(ncid), "enddef");
+
     // Store every column; compressed columns are compressed on all threads
     // (put_gridded_and_close), which was the single-threaded part of writing
     // large event tables.
@@ -1086,25 +1181,25 @@ void write_event_netcdf(const std::string& file_out,
         {v_dp, {"date_peak", date_peak.data(), K::INT}},
         {v_de, {"date_end", date_end.data(), K::INT}},
         {v_dur, {"duration", dur.data(), K::INT}},
-        {v_im, {"intensity_mean", im.data(), K::DOUBLE}},
-        {v_ix, {"intensity_max", ix.data(), K::DOUBLE}},
-        {v_iv, {"intensity_var", iv.data(), K::DOUBLE}},
-        {v_ic, {"intensity_cumulative", ic.data(), K::DOUBLE}},
-        {v_imrt, {"intensity_mean_relThresh", imrt.data(), K::DOUBLE}},
-        {v_ixrt, {"intensity_max_relThresh", ixrt.data(), K::DOUBLE}},
-        {v_ivrt, {"intensity_var_relThresh", ivrt.data(), K::DOUBLE}},
-        {v_icrt, {"intensity_cumulative_relThresh", icrt.data(), K::DOUBLE}},
-        {v_ima, {"intensity_mean_abs", ima.data(), K::DOUBLE}},
-        {v_ixa, {"intensity_max_abs", ixa.data(), K::DOUBLE}},
-        {v_iva, {"intensity_var_abs", iva.data(), K::DOUBLE}},
-        {v_ica, {"intensity_cumulative_abs", ica.data(), K::DOUBLE}},
-        {v_ro, {"rate_onset", ro.data(), K::DOUBLE}},
-        {v_rd, {"rate_decline", rd.data(), K::DOUBLE}},
+        {v_im, real_src("intensity_mean", packs["intensity_mean"], im.data())},
+        {v_ix, real_src("intensity_max", packs["intensity_max"], ix.data())},
+        {v_iv, real_src("intensity_var", packs["intensity_var"], iv.data())},
+        {v_ic, real_src("intensity_cumulative", packs["intensity_cumulative"], ic.data())},
+        {v_imrt, real_src("intensity_mean_relThresh", packs["intensity_mean_relThresh"], imrt.data())},
+        {v_ixrt, real_src("intensity_max_relThresh", packs["intensity_max_relThresh"], ixrt.data())},
+        {v_ivrt, real_src("intensity_var_relThresh", packs["intensity_var_relThresh"], ivrt.data())},
+        {v_icrt, real_src("intensity_cumulative_relThresh", packs["intensity_cumulative_relThresh"], icrt.data())},
+        {v_ima, real_src("intensity_mean_abs", packs["intensity_mean_abs"], ima.data())},
+        {v_ixa, real_src("intensity_max_abs", packs["intensity_max_abs"], ixa.data())},
+        {v_iva, real_src("intensity_var_abs", packs["intensity_var_abs"], iva.data())},
+        {v_ica, real_src("intensity_cumulative_abs", packs["intensity_cumulative_abs"], ica.data())},
+        {v_ro, real_src("rate_onset", packs["rate_onset"], ro.data())},
+        {v_rd, real_src("rate_decline", packs["rate_decline"], rd.data())},
         {v_cat, {"category", cat.data(), K::INT}},
-        {v_pm, {"p_moderate", pm.data(), K::DOUBLE}},
-        {v_ps, {"p_strong", ps.data(), K::DOUBLE}},
-        {v_pv, {"p_severe", pv2.data(), K::DOUBLE}},
-        {v_pe, {"p_extreme", pex.data(), K::DOUBLE}},
+        {v_pm, real_src("p_moderate", packs["p_moderate"], pm.data())},
+        {v_ps, real_src("p_strong", packs["p_strong"], ps.data())},
+        {v_pv, real_src("p_severe", packs["p_severe"], pv2.data())},
+        {v_pe, real_src("p_extreme", packs["p_extreme"], pex.data())},
         {v_sea, {"season", sea.data(), K::INT}},
     };
     if (has_depth) cols.push_back({v_depth, {"depth", event_depth.data(), K::DOUBLE}});
@@ -1435,9 +1530,12 @@ SubsetResult read_subset_netcdf(const std::string& file,
             nc_type vt; nc_check(nc_inq_vartype(ncid, vid, &vt), "type " + w);
             SubsetVar sv;
             sv.name = w;
-            if (vt == NC_FLOAT || vt == NC_DOUBLE) {
+            bool packed = nc_inq_att(ncid, vid, "scale_factor", nullptr, nullptr) == NC_NOERR ||
+                          nc_inq_att(ncid, vid, "add_offset", nullptr, nullptr) == NC_NOERR;
+            if (vt == NC_FLOAT || vt == NC_DOUBLE || packed) {
                 sv.dbl.resize(slab);
-                nc_check(nc_get_vara_double(ncid, vid, start, count, sv.dbl.data()), "get " + w);
+                get_real(ncid, vid, start, count, sv.dbl.data(), slab, Unpack::DECIMAL,
+                         "get " + w);
             } else if (vt == NC_INT) {
                 sv.is_double = false;
                 sv.intg.resize(slab);
@@ -1575,7 +1673,8 @@ DailyData read_daily_netcdf(const std::string& daily_file) {
         int vid;
         if (nc_inq_varid(ncid, name, &vid) == NC_NOERR) {
             v.resize(total);
-            nc_check(nc_get_var_double(ncid, vid, v.data()), std::string("get ") + name);
+            get_real(ncid, vid, nullptr, nullptr, v.data(), total, Unpack::DECIMAL,
+                     std::string("get ") + name);
         }
     };
     auto rd_b = [&](const char* name, std::vector<signed char>& v) {

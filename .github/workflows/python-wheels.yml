@@ -62,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         # x86_64 and aarch64 Linux; arm64 and x86_64 macOS
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-14, macos-15-intel]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
     steps:
       - uses: actions/checkout@v7
 

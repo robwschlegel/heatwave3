@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.5.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -55,6 +55,24 @@
       <small>Source: <a href="https://github.com/robwschlegel/heatwave3/blob/HEAD/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.6.0" id="heatwave3-160">heatwave3 1.6.0<a class="anchor" aria-label="anchor" href="#heatwave3-160"></a></h2>
+<div class="section level3">
+<h3 id="smaller-climatology-and-event-files-1-6-0">Smaller climatology and event files<a class="anchor" aria-label="anchor" href="#smaller-climatology-and-event-files-1-6-0"></a></h3>
+<ul><li>
+<strong>The climatology and the event metrics are stored as packed 32-bit integers.</strong> Each variable gets the <code>scale_factor</code> 10^-d of the fewest decimals d that hold all its values exactly (4 with the default <code>roundClm</code> and <code>roundRes</code>), and heatwave3 reads them back exactly, so every result is unchanged. On 6,649 pixels x 33 years of daily GLORYS data, the climatology is 5.9 MB instead of 24.1 MB and the event table 13.3 MB instead of 40.2 MB, with the same run times. A variable that cannot be packed exactly (not rounded, or beyond the int32 range) is stored as double, as before. Files from earlier versions are read as before. Other tools (ncdf4, xarray, CDO) unpack the values by multiplying by <code>scale_factor</code>, which can differ from heatwave3’s values in the last bit; <code>round(x, 4)</code> restores them. See <code><a href="../articles/netcdf-output.html">vignette("netcdf-output")</a></code>.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-1-6-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-6-0"></a></h3>
+<ul><li>
+<strong>Sea surface temperature stored as any integer type is now decoded.</strong> <code>scale_factor</code>, <code>add_offset</code> and <code>_FillValue</code> were applied only to <code>short</code>, <code>byte</code> and <code>float</code> variables. Temperatures stored as <code>int</code>, <code>ushort</code>, <code>ubyte</code>, <code>uint</code> or 64-bit integers, or as packed <code>double</code>, were read without them, which gave wrong results without an error. Results for the storage types that were already decoded are unchanged.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="changes-1-6-0">Changes<a class="anchor" aria-label="anchor" href="#changes-1-6-0"></a></h3>
+<ul><li>
+<strong>Climatology, event, per-day and proto-event files are read whatever their storage type.</strong> Every function that reads them, in R and Python, now decodes packed variables (<code>scale_factor</code>, <code>add_offset</code>, <code>_FillValue</code>). A <code>scale_factor</code> of 10^-n is decoded by division, which returns values rounded to n decimals exactly. Files written by heatwave3 read as before.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.5.0" id="heatwave3-150">heatwave3 1.5.0<a class="anchor" aria-label="anchor" href="#heatwave3-150"></a></h2>
 <p>Zarr input and output (Python) and regional event detection from a larger climatology.</p>
@@ -193,7 +211,7 @@
 <ul><li>
 <strong><code><a href="../reference/hw3_export.html">hw3_export()</a></code>’s climatology reader assumed <code>npixels = nlon*nlat</code>.</strong> For a depth-resolved climatology file this silently misread the data (each pixel’s depth levels were interleaved into what the reader thought were separate horizontal pixels). Fixed alongside the <code>depth_range</code> work.</li>
 <li>
-<strong>Stale <code><a href="../reference/detect3.html">detect3()</a></code>/<code><a href="../reference/ts2clm3.html">ts2clm3()</a></code> examples were failing <code>R CMD check --as-cran</code>.</strong> Several <code>@examples</code> blocks (<code><a href="../reference/block_average3.html">block_average3()</a></code>, <code><a href="../reference/category3.html">category3()</a></code>, <code><a href="../reference/plot_metric3.html">plot_metric3()</a></code>, <code><a href="../reference/event_line3.html">event_line3()</a></code>, <code><a href="../reference/detect_blob3.html">detect_blob3()</a></code>) still called <code><a href="../reference/detect3.html">detect3()</a></code>/<code><a href="../reference/ts2clm3.html">ts2clm3()</a></code> with the pre-1.2.0 positional-argument convention (separate <code>clim_file</code>/<code>event_file</code> paths). Under the current <code>name</code>-stem signature this let a tempfile path silently land in the <code>var_name</code> parameter slot, causing a <code>NetCDF: Variable not found</code> error – failing the <code>\donttest{}</code> examples in GitHub Actions CI without failing locally (<code><a href="https://devtools.r-lib.org/reference/run_examples.html" class="external-link">devtools::run_examples()</a></code> skips <code>\donttest{}</code> by default).</li>
+<strong>Stale <code><a href="../reference/detect3.html">detect3()</a></code>/<code><a href="../reference/ts2clm3.html">ts2clm3()</a></code> examples were failing <code>R CMD check --as-cran</code>.</strong> Several <code>@examples</code> blocks (<code><a href="../reference/block_average3.html">block_average3()</a></code>, <code><a href="../reference/category3.html">category3()</a></code>, <code><a href="../reference/plot_metric3.html">plot_metric3()</a></code>, <code><a href="../reference/event_line3.html">event_line3()</a></code>, <code><a href="../reference/detect_blob3.html">detect_blob3()</a></code>) still called <code><a href="../reference/detect3.html">detect3()</a></code>/<code><a href="../reference/ts2clm3.html">ts2clm3()</a></code> with the pre-1.2.0 positional-argument convention (separate <code>clim_file</code>/<code>event_file</code> paths). Under the current <code>name</code>-stem signature this let a tempfile path silently land in the <code>var_name</code> parameter slot, causing a <code>NetCDF: Variable not found</code> error – failing the <code>\donttest{}</code> examples in GitHub Actions CI without failing locally (<code>devtools::run_examples()</code> skips <code>\donttest{}</code> by default).</li>
 <li>
 <strong><code>category3(event_file, clim_file)</code> silently returned <code>NA</code> for every category instead of computing them.</strong> <code><a href="../reference/detect_event3.html">detect_event3()</a></code> always writes a <code>category</code> NetCDF variable to the events file (filled with <code>0</code> when <code>category = FALSE</code> was passed), so <code>hw3_category()</code>’s C++ used mere presence of that field to decide whether categories were already computed – which was always true – and so never actually used <code>clim_file</code>, even when it was supplied precisely because the event file had none. Fixed by requiring at least one real (<code>1</code>-<code>4</code>) category code before treating them as pre-computed, matching the check <code><a href="../reference/category3.html">category3()</a></code> already used on the R side to raise its “clim_file is required” error. Found and fixed while raising test coverage (below).</li>
 </ul></div>

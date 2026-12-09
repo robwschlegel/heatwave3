@@ -1,5 +1,41 @@
 # Changelog
 
+## heatwave3 1.6.0
+
+### Smaller climatology and event files
+
+- **The climatology and the event metrics are stored as packed 32-bit
+  integers.** Each variable gets the `scale_factor` 10^-d of the fewest
+  decimals d that hold all its values exactly (4 with the default
+  `roundClm` and `roundRes`), and heatwave3 reads them back exactly, so
+  every result is unchanged. On 6,649 pixels x 33 years of daily GLORYS
+  data, the climatology is 5.9 MB instead of 24.1 MB and the event table
+  13.3 MB instead of 40.2 MB, with the same run times. A variable that
+  cannot be packed exactly (not rounded, or beyond the int32 range) is
+  stored as double, as before. Files from earlier versions are read as
+  before. Other tools (ncdf4, xarray, CDO) unpack the values by
+  multiplying by `scale_factor`, which can differ from heatwave3’s
+  values in the last bit; `round(x, 4)` restores them. See
+  [`vignette("netcdf-output")`](https://robwschlegel.github.io/heatwave3/articles/netcdf-output.md).
+
+### Bug fixes
+
+- **Sea surface temperature stored as any integer type is now decoded.**
+  `scale_factor`, `add_offset` and `_FillValue` were applied only to
+  `short`, `byte` and `float` variables. Temperatures stored as `int`,
+  `ushort`, `ubyte`, `uint` or 64-bit integers, or as packed `double`,
+  were read without them, which gave wrong results without an error.
+  Results for the storage types that were already decoded are unchanged.
+
+### Changes
+
+- **Climatology, event, per-day and proto-event files are read whatever
+  their storage type.** Every function that reads them, in R and Python,
+  now decodes packed variables (`scale_factor`, `add_offset`,
+  `_FillValue`). A `scale_factor` of 10^-n is decoded by division, which
+  returns values rounded to n decimals exactly. Files written by
+  heatwave3 read as before.
+
 ## heatwave3 1.5.0
 
 Zarr input and output (Python) and regional event detection from a
@@ -498,9 +534,7 @@ Files written by earlier versions differ; regenerate them.
   signature this let a tempfile path silently land in the `var_name`
   parameter slot, causing a `NetCDF: Variable not found` error – failing
   the `\donttest{}` examples in GitHub Actions CI without failing
-  locally
-  ([`devtools::run_examples()`](https://devtools.r-lib.org/reference/run_examples.html)
-  skips `\donttest{}` by default).
+  locally (`devtools::run_examples()` skips `\donttest{}` by default).
 - **`category3(event_file, clim_file)` silently returned `NA` for every
   category instead of computing them.**
   [`detect_event3()`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md)

@@ -16,6 +16,32 @@ Both files target CF-1.8 compliance and can be read by any
 NetCDF-capable tool (R ncdf4, Python xarray/netCDF4, CDO, ncdump,
 Panoply).
 
+## Storage of real values
+
+The climatology (`seas`, `thresh`, `var`) and the event metrics are
+stored as packed 32-bit integers, as the CF conventions describe. Each
+variable has a `scale_factor` of 10^-d, where d is the fewest decimals
+that hold every value of that variable exactly (4 with the default
+`roundClm` and `roundRes`; 0 for the whole percentages `p_moderate` to
+`p_extreme`), and missing values are stored as `_FillValue`. heatwave3
+decodes these by division, which returns exactly the values it computed,
+so the files are about a quarter (climatology) and a third (events) of
+their size as doubles with no change in any result. A variable that
+cannot be packed exactly is stored as double: values that are not
+rounded (`roundClm = FALSE`), or values beyond the int32 range (about
+±214,748 with 4 decimals, such as the cumulative absolute intensity of
+an event longer than about two years with temperatures in kelvin).
+Coordinates, dates and the per-day files are stored as before.
+
+Other tools unpack these values automatically, by multiplying by
+`scale_factor`. The result can differ from heatwave3’s value in the last
+bit (a relative difference of about 1e-16); `round(x, 4)` restores it
+exactly. This matters only where values are compared for exact equality,
+or written back to a file that heatwave3 reads again: read them with
+heatwave3
+([`hw3_export()`](https://robwschlegel.github.io/heatwave3/reference/hw3_export.md)),
+or copy them as stored (in xarray, `mask_and_scale = False`).
+
 ## Climatology file structure
 
 Produced by

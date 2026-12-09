@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.5.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -109,6 +109,34 @@ holding detected events stored as a CF ragged array</li>
 <p>Both files target CF-1.8 compliance and can be read by any
 NetCDF-capable tool (R ncdf4, Python xarray/netCDF4, CDO, ncdump,
 Panoply).</p>
+</div>
+<div class="section level2">
+<h2 id="storage-of-real-values">Storage of real values<a class="anchor" aria-label="anchor" href="#storage-of-real-values"></a>
+</h2>
+<p>The climatology (<code>seas</code>, <code>thresh</code>,
+<code>var</code>) and the event metrics are stored as packed 32-bit
+integers, as the CF conventions describe. Each variable has a
+<code>scale_factor</code> of 10^-d, where d is the fewest decimals that
+hold every value of that variable exactly (4 with the default
+<code>roundClm</code> and <code>roundRes</code>; 0 for the whole
+percentages <code>p_moderate</code> to <code>p_extreme</code>), and
+missing values are stored as <code>_FillValue</code>. heatwave3 decodes
+these by division, which returns exactly the values it computed, so the
+files are about a quarter (climatology) and a third (events) of their
+size as doubles with no change in any result. A variable that cannot be
+packed exactly is stored as double: values that are not rounded
+(<code>roundClm = FALSE</code>), or values beyond the int32 range (about
+±214,748 with 4 decimals, such as the cumulative absolute intensity of
+an event longer than about two years with temperatures in kelvin).
+Coordinates, dates and the per-day files are stored as before.</p>
+<p>Other tools unpack these values automatically, by multiplying by
+<code>scale_factor</code>. The result can differ from heatwave3’s value
+in the last bit (a relative difference of about 1e-16);
+<code>round(x, 4)</code> restores it exactly. This matters only where
+values are compared for exact equality, or written back to a file that
+heatwave3 reads again: read them with heatwave3
+(<code><a href="../reference/hw3_export.html">hw3_export()</a></code>), or copy them as stored (in xarray,
+<code>mask_and_scale = False</code>).</p>
 </div>
 <div class="section level2">
 <h2 id="climatology-file-structure">Climatology file structure<a class="anchor" aria-label="anchor" href="#climatology-file-structure"></a>

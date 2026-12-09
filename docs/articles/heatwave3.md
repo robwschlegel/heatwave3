@@ -81,11 +81,11 @@ pixels off the Agulhas coast, 1982–2021, 40 years of daily SST).
 `#> Grid: 2 lon x 3 lat x 14276 time = 6 pixels`\
 `#> Computing climatology with 2 thread(s)...`\
 `#>   6/6 pixels (100%)`\
-`#> Writing climatology to /var/folders/w8/8kw9l4sx1v57nx6l9s0rrklw0000gp/T//RtmpcHluFW/demo_clim.nc...`\
+`#> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc...`\
 `#> Done.`\
 `#> `\
 `#> ------------------------------------------------------------------`\
-`#> Climatology written to: /var/folders/w8/8kw9l4sx1v57nx6l9s0rrklw0000gp/T//RtmpcHluFW/demo_clim.nc`\
+`#> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc`\
 `#> Rows (long format): 2,196   grid: 2 lon x 3 lat`\
 `#> `\
 `#> Head:`\
@@ -109,20 +109,20 @@ pixels off the Agulhas coast, 1982–2021, 40 years of daily SST).
 `#>   seas:   291.1 to 295.6`\
 `#>   thresh: 292.4 to 297.6`\
 `#> `\
-`#> Examine with  hw3_export("/var/folders/w8/8kw9l4sx1v57nx6l9s0rrklw0000gp/T//RtmpcHluFW/demo_clim.nc", n = 20)`\
-`#> or export with hw3_export("/var/folders/w8/8kw9l4sx1v57nx6l9s0rrklw0000gp/T//RtmpcHluFW/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)`\
+`#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc", n = 20)`\
+`#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)`\
 `#> ------------------------------------------------------------------`\
-`#> Reading climatology from /var/folders/w8/8kw9l4sx1v57nx6l9s0rrklw0000gp/T//RtmpcHluFW/demo_clim.nc...`\
+`#> Reading climatology from /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc...`\
 `#> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...`\
 `#> Grid: 2 lon x 3 lat x 14276 time = 6 pixels`\
 `#> Detecting events with 2 thread(s)...`\
 `#>   6/6 pixels (100%)`\
 `#> Found 609 events across 6 pixels`\
-`#> Writing events to /var/folders/w8/8kw9l4sx1v57nx6l9s0rrklw0000gp/T//RtmpcHluFW/demo_events.nc...`\
+`#> Writing events to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_events.nc...`\
 `#> Done.`\
 `#> `\
 `#> ------------------------------------------------------------------`\
-`#> Events written to: /var/folders/w8/8kw9l4sx1v57nx6l9s0rrklw0000gp/T//RtmpcHluFW/demo_events.nc`\
+`#> Events written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_events.nc`\
 `#> Rows (long format): 609`\
 `#> `\
 `#> Head:`\
@@ -159,35 +159,35 @@ pixels off the Agulhas coast, 1982–2021, 40 years of daily SST).
 `#> `\
 `#> Tail:`\
 `#>        lon     lat pixel_index event_no date_start  date_peak   date_end`\
-`#> 605 26.575 -34.025           5       98 2019-07-07 2019-07-11 2019-07-14`\
-`#> 606 26.575 -34.025           5       99 2019-08-30 2019-09-02 2019-09-05`\
-`#> 607 26.575 -34.025           5      100 2019-10-21 2019-10-26 2019-11-01`\
-`#> 608 26.575 -34.025           5      101 2020-07-05 2020-07-06 2020-07-09`\
-`#> 609 26.575 -34.025           5      102 2020-08-24 2020-08-25 2020-08-30`\
+`#> 605 26.575 -34.075           4      100 2019-02-27 2019-03-02 2019-03-04`\
+`#> 606 26.575 -34.075           4      101 2019-07-07 2019-07-11 2019-07-14`\
+`#> 607 26.575 -34.075           4      102 2019-08-29 2019-08-31 2019-09-04`\
+`#> 608 26.575 -34.075           4      103 2019-10-19 2019-10-26 2019-10-31`\
+`#> 609 26.575 -34.075           4      104 2020-07-05 2020-07-06 2020-07-09`\
 `#>     duration intensity_mean intensity_max intensity_var intensity_cumulative`\
-`#> 605        8         1.9123        2.6167        0.3509              15.2983`\
-`#> 606        7         2.6135        3.2218        0.6238              18.2944`\
-`#> 607       12         2.7097        4.2806        0.9613              32.5162`\
-`#> 608        5         1.9184        2.4610        0.4567               9.5918`\
-`#> 609        7         1.7027        1.8887        0.1673              11.9191`\
+`#> 605        6         2.3280        2.6521        0.2624              13.9680`\
+`#> 606        8         1.9937        2.4175        0.2732              15.9493`\
+`#> 607        7         2.4202        2.9167        0.5184              16.9417`\
+`#> 608       13         2.5752        3.9481        0.7323              33.4774`\
+`#> 609        5         1.9388        2.5567        0.4944               9.6940`\
 `#>     intensity_mean_relThresh intensity_max_relThresh intensity_var_relThresh`\
-`#> 605                   0.5331                  1.2395                  0.3545`\
-`#> 606                   1.2196                  1.8291                  0.6356`\
-`#> 607                   1.2481                  2.8252                  0.9574`\
-`#> 608                   0.5193                  1.0566                  0.4505`\
-`#> 609                   0.3486                  0.5476                  0.1719`\
+`#> 605                   0.4701                  0.7911                  0.2549`\
+`#> 606                   0.6743                  1.1037                  0.2807`\
+`#> 607                   1.0094                  1.5135                  0.5207`\
+`#> 608                   1.0904                  2.4535                  0.7207`\
+`#> 609                   0.5972                  1.2075                  0.4848`\
 `#>     intensity_cumulative_relThresh intensity_mean_abs intensity_max_abs`\
-`#> 605                         4.2646           293.7725            294.47`\
-`#> 606                         8.5369           293.8743            294.48`\
-`#> 607                        14.9767           294.3308            295.87`\
-`#> 608                         2.5966           293.8140            294.37`\
-`#> 609                         2.4402           292.9757            293.17`\
+`#> 605                         2.8209           297.2000            297.52`\
+`#> 606                         5.3942           294.2825            294.70`\
+`#> 607                         7.0655           294.1014            294.60`\
+`#> 608                        14.1748           294.5685            295.96`\
+`#> 609                         2.9861           294.2600            294.89`\
 `#>     intensity_var_abs intensity_cumulative_abs rate_onset rate_decline`\
-`#> 605            0.3438                  2350.18     0.3962       0.3769`\
-`#> 606            0.6214                  2057.12     0.4158       0.6025`\
-`#> 607            0.9940                  3531.97     0.5238       0.4265`\
-`#> 608            0.4723                  1469.07     0.6940       0.4588`\
-`#> 609            0.1695                  2050.83     0.4821       0.1454`\
+`#> 605            0.2535                  1783.20     0.3639       0.2594`\
+`#> 606            0.2628                  2354.26     0.3353       0.2459`\
+`#> 607            0.5172                  2058.71     0.6651       0.3258`\
+`#> 608            0.7987                  3829.39     0.3467       0.3855`\
+`#> 609            0.5098                  1471.30     0.7261       0.4756`\
 `#> `\
 `#> Summary:`\
 `#>   events: 609   pixels with events: 6`\
@@ -195,8 +195,8 @@ pixels off the Agulhas coast, 1982–2021, 40 years of daily SST).
 `#>   duration (days):     5 to    38`\
 `#>   intensity_max:   1.314 to 4.911`\
 `#> `\
-`#> Examine with  hw3_export("/var/folders/w8/8kw9l4sx1v57nx6l9s0rrklw0000gp/T//RtmpcHluFW/demo_events.nc", n = 20)`\
-`#> or export with hw3_export("/var/folders/w8/8kw9l4sx1v57nx6l9s0rrklw0000gp/T//RtmpcHluFW/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)`\
+`#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_events.nc", n = 20)`\
+`#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)`\
 `#> ------------------------------------------------------------------`\
 \
 `# The two products follow the naming convention <name>_clim.nc / <name>_events.nc`\

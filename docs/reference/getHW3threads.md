@@ -35,10 +35,10 @@ takes precedence over the package-level setting for that call.
 
 ``` r
 getHW3threads()
-#> [1] 4
+#> [1] 5
 old <- setHW3threads(2)
 getHW3threads()
 #> [1] 2
 setHW3threads(0)  # reset to default
-#> [1] 4
+#> [1] 5
 ```

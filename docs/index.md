@@ -17,7 +17,7 @@ remote) today, and R will gain this once an R Zarr library supports what
 heatwave3 needs. See [R and Python](#r-and-python) for installation.
 
 \
-`remotes``::`[`install_github`](https://remotes.r-lib.org/reference/install_github.html)`(``"robwschlegel/heatwave3"``)``   ``# R`
+`remotes``::``install_github``(``"robwschlegel/heatwave3"``)``   ``# R`
 
 ``` bash
 pip install heatwave3                                 # Python

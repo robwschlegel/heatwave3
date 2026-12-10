@@ -640,6 +640,12 @@ PYBIND11_MODULE(_core, m) {
         d["event"] = np(std::move(dd.event));
         d["category"] = np(std::move(dd.category));
         d["event_no"] = np(std::move(dd.event_no));
+        py::dict per_analysis;
+        for (auto& v : dd.per_analysis) {
+            if (v.is_double) per_analysis[py::str(v.name)] = np(std::move(v.dbl));
+            else per_analysis[py::str(v.name)] = np(std::move(v.intg));
+        }
+        d["per_analysis"] = per_analysis;
         return d;
     }, py::arg("daily_file"));
 

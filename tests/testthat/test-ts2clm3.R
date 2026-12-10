@@ -268,7 +268,7 @@ test_that("ts2clm3 needs one distinct name for each percentile", {
                "its own 'name'")
   expect_error(ts2clm3(sst_file, c(stem, file.path(tempfile(), "x")), cp, pctile = c(90, 10),
                        quiet = TRUE), "Output directory does not exist")
-  expect_error(detect3(sst_file, stem, cp, pctile = c(90, 10), quiet = TRUE),
+  expect_error(detect3(sst_file, paste0(stem, 1:2), cp, quiet = TRUE),
                "one 'pctile' for each 'name'")
   expect_false(any(file.exists(paste0(stem, c("", 1:2), "_clim.nc"))))
 })

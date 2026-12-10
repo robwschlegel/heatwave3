@@ -215,13 +215,19 @@ hw3_export <- function(file, file_out = NULL, vars = NULL,
 }
 
 .finalize_subset_cols <- function(df, vnames) {
-  for (v in intersect(c("threshCriterion", "durationCriterion", "event"), vnames)) {
-    df[[v]] <- df[[v]] != 0L
-  }
-  for (v in intersect(c("event_no", "category"), vnames)) {
-    x <- df[[v]]; x[x == 0L] <- NA_integer_; df[[v]] <- x
-  }
+  for (v in vnames) df[[v]] <- .finalize_col(v, df[[v]])
   df
+}
+
+# "category" for "category_p90": a variable of one of several percentiles
+.base_var <- function(v) sub("_p[0-9.]+$", "", v)
+
+# Flags as logical, and no event or category (0) as NA
+.finalize_col <- function(v, x) {
+  base <- .base_var(v)
+  if (base %in% c("threshCriterion", "durationCriterion", "event")) return(x != 0L)
+  if (base %in% c("event_no", "category")) x[x == 0L] <- NA_integer_
+  x
 }
 
 # Events: filter a whole (small) read by coordinate/time/depth and select columns.
@@ -407,23 +413,11 @@ hw3_export <- function(file, file_out = NULL, vars = NULL,
       stringsAsFactors = FALSE
     )
     # temp / seas / thresh are absent from slim daily files (intensity + category)
-    for (v in c("temp", "seas", "thresh")) {
-      if (has(v)) df[[v]] <- dd[[v]][idx]
+    for (v in c("temp", "seas", "thresh", "threshCriterion", "durationCriterion",
+                "intensity", "event", "event_no", "category")) {
+      if (has(v)) df[[v]] <- .finalize_col(v, dd[[v]][idx])
     }
-    if (has("threshCriterion")) df$threshCriterion <- dd$threshCriterion[idx] != 0L
-    if (has("durationCriterion")) df$durationCriterion <- dd$durationCriterion[idx] != 0L
-    if (has("intensity")) df$intensity <- dd$intensity[idx]
-    if (has("event")) df$event <- dd$event[idx] != 0L
-    if (has("event_no")) {
-      eno <- dd$event_no[idx]
-      eno[eno == 0L] <- NA_integer_
-      df$event_no <- eno
-    }
-    if (has("category")) {
-      ct <- dd$category[idx]
-      ct[ct == 0L] <- NA_integer_
-      df$category <- ct
-    }
+    for (v in names(dd$per_analysis)) df[[v]] <- .finalize_col(v, dd$per_analysis[[v]][idx])
     if (has_depth) df$depth <- dd$depth[idepth + 1L]
     rows[[i]] <- df
   }
@@ -563,11 +557,11 @@ hw3_export <- function(file, file_out = NULL, vars = NULL,
 .hw3_print_stats <- function(df, product) {
   rng <- function(x) { x <- x[is.finite(x)]; if (!length(x)) c(NA, NA) else range(x) }
   fmt <- function(v) paste(formatC(v, digits = 4, format = "g"), collapse = " to ")
-  cats <- function(x) {
+  cats <- function(x, v = "category") {
     x <- x[!is.na(x)]
     if (!length(x)) return(invisible(NULL))
     tb <- table(x)
-    cat("  category: ", paste(names(tb), tb, sep = "=", collapse = "  "), "\n", sep = "")
+    cat("  ", v, ": ", paste(names(tb), tb, sep = "=", collapse = "  "), "\n", sep = "")
   }
   if (product == "climatology") {
     vp <- unique(df[is.finite(df$seas), c("lon", "lat")])
@@ -590,13 +584,14 @@ hw3_export <- function(file, file_out = NULL, vars = NULL,
     if (!is.null(df$t)) {
       cat("  dates: ", format(min(df$t)), " to ", format(max(df$t)), "\n", sep = "")
     }
-    if (!is.null(df$event)) {
-      cat("  event-days: ", sum(df$event, na.rm = TRUE), "\n", sep = "")
+    of <- function(base) names(df)[.base_var(names(df)) == base]
+    for (v in of("event")) {
+      cat("  ", sub("^event", "event-days", v), ": ", sum(df[[v]], na.rm = TRUE), "\n", sep = "")
     }
-    if (!is.null(df$threshCriterion)) {
-      cat("  threshCriterion days: ", sum(df$threshCriterion, na.rm = TRUE), "\n", sep = "")
+    for (v in of("threshCriterion")) {
+      cat("  ", v, " days: ", sum(df[[v]], na.rm = TRUE), "\n", sep = "")
     }
-    if (!is.null(df$category)) cats(df$category)
+    for (v in of("category")) cats(df[[v]], v)
   }
   invisible(NULL)
 }

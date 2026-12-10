@@ -203,6 +203,15 @@ nc_close(nc)
 | `coldSpells` | 0 or 1 |
 | `pctile` | Percentile of the threshold used |
 
+## Several percentiles
+
+With several percentiles for one `name`, e.g. `pctile = c(90, 10),
+coldSpells = c(FALSE, TRUE)`, `detect_event3()` and `detect3()` write one event
+file for each (`<name>_p90_events.nc`, `<name>_p10_events.nc`) and one shared
+per-day file. That file holds `temp`, `seas` and `intensity` once, and the other
+variables once for each percentile (`category_p90`, `category_p10`, etc.), with
+its percentile and event type in the attributes `pctile` and `coldSpells`.
+
 ## CF compliance notes
 
 heatwave3 output files aim for CF-1.8 compliance:

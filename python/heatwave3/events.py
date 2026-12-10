@@ -36,8 +36,8 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
         store (read over the climatology's extent; see :func:`ts2clm3`).
     name : str, path-like, or list of these
         Output path stem. Events go to ``<name>_events.nc``; per-day products
-        to ``<name>_events_daily.nc`` and ``<name>_protoevents.nc``. A list
-        runs several analyses (see Notes).
+        to ``<name>_events_daily.nc`` and ``<name>_protoevents.nc``. A list,
+        here or for ``pctile``, runs several analyses (see Notes).
     clim_file : str or list of str, optional
         Climatology from :func:`ts2clm3`, as NetCDF or as a Zarr store (a
         heatwave3 climatology: ``seas``/``thresh`` on lon, lat, doy and
@@ -70,7 +70,7 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
         Variable name in ``threshClim2``; auto-detected when ``None``.
     coldSpells : bool or list of bool
         Detect cold-spells instead of heatwaves. May be a list, one for each
-        ``name``.
+        ``name`` or ``pctile``.
     category : bool
         Compute Hobday et al. (2018) categories inline.
     hemisphere : {"south", "north"}
@@ -116,27 +116,40 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
     pctile : float or list of float, optional
         Percentile of the threshold to use. Needed only when ``clim_file``
         holds several (see :func:`ts2clm3`); ``None`` uses the only one. May
-        be a list, one for each ``name``.
+        be a list: one for each ``name``, or several for one ``name`` (see
+        Notes).
 
     Returns
     -------
     dict or list of dict
         Paths of the products written, keyed ``"events"``, ``"daily"`` and/or
         ``"protoevents"`` (the events file is skipped when there are no events);
-        a list of these when ``name`` is a list. Use :func:`hw3_export` to
-        read them.
+        a list of these when ``name`` is a list. With several ``pctile`` for
+        one ``name``, the event tables are keyed ``"events_p90"``,
+        ``"events_p10"``, etc. Use :func:`hw3_export` to read them.
 
     Notes
     -----
     Heatwaves and cold-spells (or any set of percentiles) can be detected from
-    one read of the SST. Give a ``name`` for each analysis, and ``clim_file``, ``pctile`` and ``coldSpells`` either
-    one value for all or one for each:
+    one read of the SST, in two ways. Every other argument applies to all
+    analyses, and the results are identical to those of separate calls.
 
-    >>> detect_event3(sst, ["x_mhw", "x_mcs"], clim_file="x_clim.nc",
-    ...               pctile=[90, 10], coldSpells=[False, True])  # doctest: +SKIP
+    With one ``name`` and several ``pctile`` (and one ``coldSpells`` for all or
+    one for each), the per-day values that do not depend on the percentile are
+    computed and stored only once:
 
-    Every other argument applies to all analyses, and the climatologies must
-    be on the same grid. The results are identical to those of separate calls.
+    >>> detect_event3(sst, "x", pctile=[90, 10], coldSpells=[False, True],
+    ...               daily="also")  # doctest: +SKIP
+
+    The climatology file must hold every percentile. Each has its own event
+    table, ``x_p90_events.nc`` and ``x_p10_events.nc``, and both share one
+    per-day file, ``x_events_daily.nc``, in which ``temp``, ``seas`` and
+    ``intensity`` appear once and the other variables once for each percentile:
+    ``category_p90``, ``category_p10``, ``event_p90``, etc.
+
+    With several names, each has its own files. Give ``clim_file``, ``pctile``
+    and ``coldSpells`` either one value for all or one for each. The
+    climatologies must be on the same grid.
     """
     minDuration2 = minDuration if minDuration2 is None else minDuration2
     maxGap2 = maxGap if maxGap2 is None else maxGap2
@@ -229,25 +242,43 @@ def _names(name):
 
 def _analyses(names, clim_file, pctile, coldSpells, daily, protoEvent):
     """Settings and output paths of each analysis, as lists with one element
-    per name. A non-empty path tells the C++ layer to write that product."""
-    n = len(names)
+    per name, or per ``pctile`` when a single name has several, which then share
+    one file of each gridded product. A non-empty path tells the C++ layer to
+    write that product."""
+    def as_list(x):
+        return [x] if isinstance(x, (str, os.PathLike)) or np.ndim(x) == 0 else list(x)
+
+    pctile = [np.nan if p is None else float(p) for p in as_list(pctile)]
+    shared = len(names) == 1 and len(pctile) > 1
+    n = len(pctile) if shared else len(names)
+    suffix = [f"_p{p:.10g}" for p in pctile] if shared else [""] * n
+    if shared and (np.isnan(pctile).any() or len(set(suffix)) != n):
+        raise ValueError("Each 'pctile' must be a different percentile.")
+    if shared and len(as_list(clim_file)) != 1:
+        raise ValueError("Give one 'clim_file', which holds every 'pctile', for one 'name'.")
 
     def each(x, what):
-        x = [x] if isinstance(x, (str, os.PathLike)) or np.ndim(x) == 0 else list(x)
+        x = as_list(x)
         if len(x) not in (1, n):
-            raise ValueError(f"Give one '{what}' for all names, or one for each.")
+            raise ValueError(f"Give one '{what}' for all "
+                             f"{'percentiles' if shared else 'names'}, or one for each.")
         return x * n if len(x) == 1 else x
+
+    def paths(path):
+        return each([path(x) for x in names], "name")
 
     for name in names:
         check_out_dir(events_path(name))
     none = [""] * n
     return dict(
         clim_file=[os.fspath(f) for f in each(clim_file, "clim_file")],
-        pctile=[np.nan if p is None else float(p) for p in each(pctile, "pctile")],
+        pctile=each(pctile, "pctile"),
         coldSpells=[bool(c) for c in each(coldSpells, "coldSpells")],
-        events=none if protoEvent or daily == "only" else [events_path(x) for x in names],
-        daily=[daily_path(x) for x in names] if daily in ("also", "only") else none,
-        protoevents=[proto_path(x) for x in names] if protoEvent else none)
+        events=none if protoEvent or daily == "only" else (
+            [events_path(names[0] + s) for s in suffix] if shared else paths(events_path)),
+        daily=paths(daily_path) if daily in ("also", "only") else none,
+        protoevents=paths(proto_path) if protoEvent else none,
+        suffix=suffix)
 
 
 def _core_args(an):
@@ -257,7 +288,11 @@ def _core_args(an):
 
 
 def _written(an):
-    """Products written by each analysis (no events file when no events)."""
+    """Products written for each name (no events file when no events)."""
+    if an["suffix"][0]:
+        w = {f"events{s}": f for s, f in zip(an["suffix"], an["events"])}
+        w.update(daily=an["daily"][0], protoevents=an["protoevents"][0])
+        return [{k: f for k, f in w.items() if f and os.path.exists(f)}]
     return [{k: an[k][i] for k in ("events", "daily", "protoevents")
              if an[k][i] and os.path.exists(an[k][i])} for i in range(len(an["clim_file"]))]
 
@@ -286,9 +321,11 @@ def detect3(file_in, name, climatologyPeriod, var_name=None, lon_range=None,
     stem, reading the input only once; see those functions for the parameters
     (``zarr_out`` copies every product written, the climatology included).
 
-    ``name`` may be a list, to run several analyses from the one read, with a
-    ``pctile`` for each, e.g. ``name=["mhw", "mcs"], pctile=[90, 10],
-    coldSpells=[False, True]``. Each gets its own climatology file.
+    ``pctile`` may be a list, to run several analyses from the one read, e.g.
+    ``pctile=[90, 10], coldSpells=[False, True]``. With one ``name`` they share
+    one climatology file and one per-day file, in which the values common to all
+    are stored once (see the Notes of :func:`detect_event3`). With a list of
+    names, one for each percentile, each has its own files.
 
     Returns
     -------
@@ -298,7 +335,7 @@ def detect3(file_in, name, climatologyPeriod, var_name=None, lon_range=None,
     """
     daily = choose(daily, ("none", "also", "only"), "daily")
     names, single = _names(name)
-    if np.size(pctile) != len(names):
+    if len(names) not in (1, np.size(pctile)):
         raise ValueError("detect3() needs one 'pctile' for each 'name'.")
     if protoEvent and daily != "none":
         raise ValueError("Set only one of 'protoEvent' or 'daily' (\"also\"/\"only\"); "
@@ -352,7 +389,7 @@ def detect3(file_in, name, climatologyPeriod, var_name=None, lon_range=None,
                 threshClim2_files=thresh2, threshClim2_var_name=t2_vn or "", slim=bool(slim),
                 n_threads=nthreads(n_threads), compression=compression_level(compression),
                 skip_bad_files=bool(skip_bad_files))
-    written = [{"clim": c, **w} for c, w in zip(an["clim_file"], _written(an))]
+    written = [{"clim": c, **w} for c, w in zip(dict.fromkeys(an["clim_file"]), _written(an))]
     return _finish(written, single, source, zarr_out, quiet)
 
 

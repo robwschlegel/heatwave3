@@ -112,12 +112,19 @@ PixelClimResult pixel_clim(const std::vector<double>& temp,
     );
 }
 
+// Climatology values on the grid of the data they were computed from:
+// [npixels * 366], and as many thresholds as percentiles
+struct ClimValues {
+    std::vector<double> seas;
+    std::vector<std::vector<double>> thresh;
+};
+
 // Shared helper: compute and write climatology from a pre-loaded GridData
-static void compute_and_write_clim(GridData& gd,
-                                   const std::vector<std::string>& files_out,
-                                   const std::string& source_label,
-                                   const std::string& cp0, const std::string& cp1,
-                                   const ClimParams& p) {
+static ClimValues compute_and_write_clim(GridData& gd,
+                                         const std::vector<std::string>& files_out,
+                                         const std::string& source_label,
+                                         const std::string& cp0, const std::string& cp1,
+                                         const ClimParams& p) {
     const bool one_file = files_out.size() == 1;
     if (p.pctile.empty() || (!one_file && files_out.size() != p.pctile.size())) {
         throw std::runtime_error("Give one output file, or one for each percentile.");
@@ -136,8 +143,11 @@ static void compute_and_write_clim(GridData& gd,
 
     // Allocate output
     size_t grid_size = static_cast<size_t>(npixels) * 366;
-    std::vector<double> seas(grid_size);
-    std::vector<std::vector<double>> thresh(p.pctile.size(), std::vector<double>(grid_size));
+    ClimValues cv;
+    std::vector<double>& seas = cv.seas;
+    std::vector<std::vector<double>>& thresh = cv.thresh;
+    seas.resize(grid_size);
+    thresh.assign(p.pctile.size(), std::vector<double>(grid_size));
     std::vector<double*> thresh_ptr;
     for (auto& th : thresh) thresh_ptr.push_back(th.data());
     std::vector<double> var_clim;
@@ -186,6 +196,7 @@ static void compute_and_write_clim(GridData& gd,
     }
 
     out() << "Done." << std::endl;
+    return cv;
 }
 
 void compute_clim(const std::string& file_in, const std::vector<std::string>& files_out,
@@ -264,20 +275,129 @@ static std::vector<int> time_window(const SubsetSpec& s) {
     return {static_cast<int>(s.time_min), static_cast<int>(s.time_max)};
 }
 
-// Shared helper: detect events from pre-loaded GridData + ClimData
-// Output is selected by which paths are non-empty:
-//   events_file : event-metrics table (ragged NetCDF)
-//   daily_file  : per-day series with intensity + daily category
-//   proto_file  : per-day proto series with threshCriterion + durationCriterion
-// Any combination is valid; an empty string skips that product. Detection
-// always runs (the daily/proto series need event membership).
-static void detect_and_write_events(GridData& gd, ClimData& cd,
-                                    const GridData* thresh2_gd,
-                                    const std::string& source_label,
-                                    const DetectParams& p,
-                                    const Analysis& a) {
-    const std::string &events_file = a.events_file, &daily_file = a.daily_file,
-                      &proto_file = a.proto_file, &clim_file = a.clim_file;
+// The per-day products (daily series, proto-events) of the analyses of one
+// call. The buffers are allocated once and reused: each analysis fills them,
+// then write() stores them. With several analyses in one file, the variables
+// that do not depend on the percentile (temp, seas, intensity) are computed
+// and stored with the first only.
+//
+// Any combination of products is valid. The proto set carries the
+// threshold/duration flags; the daily set carries intensity and the daily
+// category. Both share temp/seas/thresh and the event flag/number (not in a
+// slim daily file, which has intensity + category only). temp is written
+// directly from gd.sst.
+//
+// Buffers are allocated uninitialised: detect_events_grid() sets every
+// pixel's slice on its worker thread (std::vector would first zero-fill them
+// on this thread, ~0.4 s for 80M cells).
+class DailyProducts {
+public:
+    DailyProducts(const GridData& gd, const DetectParams& p,
+                  const std::vector<Analysis>& analyses, const std::string& source_label)
+        : gd_(gd), p_(p), an_(analyses), source_(source_label),
+          proto_(!analyses[0].proto_file.empty()), series_(!analyses[0].daily_file.empty()),
+          one_file_(analyses.size() > 1 &&
+                    analyses[0].proto_file == analyses[1].proto_file &&
+                    analyses[0].daily_file == analyses[1].daily_file) {
+        n_ = static_cast<size_t>(gd.nlon) * gd.nlat * gd.ndepth * gd.ntime;
+        if (proto_ || (series_ && !p.slim)) {
+            seas_.reset(new float[n_]); thresh_.reset(new float[n_]);
+            ev_.reset(new signed char[n_]); eno_.reset(new int[n_]);
+        }
+        if (proto_) {
+            tc_.reset(new signed char[n_]); dc_.reset(new signed char[n_]);
+        }
+        if (series_) {
+            int_.reset(new float[n_]); cat_.reset(new signed char[n_]);
+        }
+    }
+
+    // The buffers for detection of analysis k to fill; null when none
+    DailyBuffers* buffers(size_t k) {
+        if (!proto_ && !series_) return nullptr;
+        const bool shared = k == 0 || !one_file_;
+        b_ = DailyBuffers();
+        b_.seas = shared ? seas_.get() : nullptr;
+        b_.intensity = shared ? int_.get() : nullptr;
+        b_.thresh = thresh_.get();
+        b_.threshCriterion = tc_.get();
+        b_.durationCriterion = dc_.get();
+        b_.event = ev_.get();
+        b_.event_no = eno_.get();
+        b_.category = cat_.get();
+        return &b_;
+    }
+
+    // Stores what detection of analysis k put in the buffers (also when there
+    // were no events). `pctile` is the percentile of every analysis.
+    void write(size_t k, const std::vector<double>& pctile) {
+        const bool shared = k == 0 || !one_file_;
+        if (series_ && shared) decimals_ = pack_floats(int_.get(), n_, p_.n_threads);
+        if (proto_) {
+            DailyArrays a = arrays();
+            a.threshCriterion = tc_.get();
+            a.durationCriterion = dc_.get();
+            out() << "Writing per-day proto-event series to " << an_[k].proto_file << "..."
+                  << std::endl;
+            store(an_[k].proto_file, "protoevents", a, k, shared, pctile);
+        }
+        if (series_) {
+            DailyArrays a = p_.slim ? DailyArrays() : arrays();
+            a.intensity = int_.get();
+            a.intensity_decimals = decimals_;
+            a.category = cat_.get();
+            out() << "Writing per-day series" << (p_.slim ? " (slim)" : "") << " to "
+                  << an_[k].daily_file << "..." << std::endl;
+            store(an_[k].daily_file, "daily", a, k, shared, pctile);
+        }
+    }
+
+private:
+    DailyArrays arrays() const {
+        DailyArrays a;
+        a.temp = gd_.sst.data();
+        a.seas = seas_.get();
+        a.thresh = thresh_.get();
+        a.event = ev_.get();
+        a.event_no = eno_.get();
+        return a;
+    }
+
+    void store(const std::string& file, const std::string& product, const DailyArrays& a,
+               size_t k, bool shared, const std::vector<double>& pctile) {
+        WriteOpts wo = write_opts(p_.compression, p_.n_threads);
+        if (shared) {   // the first of this file
+            std::vector<double> pct;
+            std::vector<bool> cold;
+            for (size_t i = 0; i < an_.size(); ++i) {
+                if (!one_file_ && i != k) continue;
+                pct.push_back(pctile[i]);
+                cold.push_back(an_[i].coldSpells);
+            }
+            create_daily_netcdf(file, gd_.lon, gd_.lat, gd_.nlon, gd_.nlat, gd_.ntime,
+                                gd_.time_days, a, pct, cold, product, source_,
+                                an_[k].clim_file, p_.minDuration, p_.maxGap,
+                                p_.southHemisphere, gd_.temp_units, gd_.ndepth, gd_.depth, wo);
+        }
+        write_daily_data(file, a, one_file_ ? pctile_suffix(pctile[k]) : "", shared, wo);
+        out() << "Done." << std::endl;
+    }
+
+    const GridData& gd_;
+    const DetectParams& p_;
+    const std::vector<Analysis>& an_;
+    std::string source_;
+    bool proto_, series_, one_file_;
+    size_t n_ = 0;
+    int decimals_ = -1;
+    DailyBuffers b_;
+    std::unique_ptr<float[]> seas_, thresh_, int_;
+    std::unique_ptr<signed char[]> tc_, dc_, ev_, cat_;
+    std::unique_ptr<int[]> eno_;
+};
+
+// The grid of the SST must be that of the climatology and of threshClim2
+static void check_grids(const GridData& gd, const ClimData& cd, const GridData* thresh2_gd) {
     if (gd.nlon != cd.nlon || gd.nlat != cd.nlat || gd.ndepth != cd.ndepth) {
         throw std::runtime_error(strf(
             "Grid mismatch: SST is %d x %d x %d depth but climatology is %d x %d x %d depth",
@@ -298,7 +418,23 @@ static void detect_and_write_events(GridData& gd, ClimData& cd,
             }
         }
     }
+}
 
+// Climatology of one analysis: [npixels * 366], on the grid of the SST
+struct AnalysisClim {
+    const double* seas;
+    const double* thresh;
+    double pctile;
+};
+
+// Detect the events of one analysis and write its event table (unless its
+// path is empty); the per-day buffers, if any, are filled for the caller.
+static void detect_and_write_events(GridData& gd, const AnalysisClim& clim,
+                                    const GridData* thresh2_gd,
+                                    const std::string& source_label,
+                                    const DetectParams& p, const Analysis& a,
+                                    DailyBuffers* daily) {
+    const std::string &events_file = a.events_file, &clim_file = a.clim_file;
     WriteOpts wo = write_opts(p.compression, p.n_threads);
     int npixels = gd.nlon * gd.nlat * gd.ndepth;
     out() << "Grid: " << gd.nlon << " lon x " << gd.nlat << " lat";
@@ -310,54 +446,13 @@ static void detect_and_write_events(GridData& gd, ClimData& cd,
     std::vector<EventResult> all_events;
     std::vector<int> ds, dp, de;
 
-    // Optional per-day output buffers. The proto set carries the
-    // threshold/duration flags; the daily set carries intensity and the daily
-    // category. Both share temp/seas/thresh and the event flag/number (not in
-    // a slim daily file, which has intensity + category only). temp is written
-    // directly from gd.sst.
-    //
-    // Buffers are allocated uninitialised: detect_events_grid() sets every
-    // pixel's slice on its worker thread (std::vector would first zero-fill
-    // them on this thread, ~0.4 s for 80M cells).
-    const bool want_proto = !proto_file.empty();
-    const bool want_daily_series = !daily_file.empty();
-    const bool want_daily = want_proto || want_daily_series;
-    const bool full_daily = want_daily_series && !p.slim;
-    size_t gs = static_cast<size_t>(npixels) * gd.ntime;
-    std::unique_ptr<float[]> b_seas, b_thresh, b_int;
-    std::unique_ptr<signed char[]> b_tc, b_dc, b_ev, b_cat;
-    std::unique_ptr<int[]> b_eno;
-    DailyBuffers daily_grid;
-    DailyBuffers* daily_grid_ptr = nullptr;
-    if (want_daily) {
-        if (want_proto || full_daily) {
-            b_seas.reset(new float[gs]); b_thresh.reset(new float[gs]);
-            b_ev.reset(new signed char[gs]); b_eno.reset(new int[gs]);
-            daily_grid.seas = b_seas.get();
-            daily_grid.thresh = b_thresh.get();
-            daily_grid.event = b_ev.get();
-            daily_grid.event_no = b_eno.get();
-        }
-        if (want_proto) {
-            b_tc.reset(new signed char[gs]); b_dc.reset(new signed char[gs]);
-            daily_grid.threshCriterion = b_tc.get();
-            daily_grid.durationCriterion = b_dc.get();
-        }
-        if (want_daily_series) {
-            b_int.reset(new float[gs]); b_cat.reset(new signed char[gs]);
-            daily_grid.intensity = b_int.get();
-            daily_grid.category = b_cat.get();
-        }
-        daily_grid_ptr = &daily_grid;
-    }
-
     out() << "Detecting events with "
           << (p.n_threads > 0 ? p.n_threads : get_threads(npixels)) << " thread(s)..." << std::endl;
 
     detect_events_grid(
         gd.sst.data(),
         thresh2_gd ? thresh2_gd->sst.data() : nullptr,
-        cd.seas.data(), cd.thresh.data(),
+        clim.seas, clim.thresh,
         gd.time_days.data(), npixels, gd.ntime,
         p.minDuration, p.minDuration2,
         p.joinAcrossGaps, p.maxGap, p.maxGap2,
@@ -366,45 +461,12 @@ static void detect_and_write_events(GridData& gd, ClimData& cd,
         event_lon, event_lat, pixel_idx, all_events,
         ds, dp, de,
         gd.lon, gd.lat, gd.nlon, gd.nlat,
-        daily_grid_ptr,
+        daily,
         gd.ndepth, gd.depth, &event_depth
     );
 
     out() << "Found " << all_events.size() << " events across "
           << npixels << " pixels" << std::endl;
-
-    // Per-day proto-event series (threshCriterion / durationCriterion set).
-    // Written even when no events were detected.
-    if (want_proto) {
-        out() << "Writing per-day proto-event series to " << proto_file << "..." << std::endl;
-        write_daily_netcdf(
-            proto_file, gd.lon, gd.lat, gd.nlon, gd.nlat, gd.ntime, gd.time_days,
-            gd.sst.data(), b_seas.get(), b_thresh.get(),
-            b_tc.get(), b_dc.get(), b_ev.get(), b_eno.get(),
-            nullptr, nullptr,
-            "protoevents", source_label, clim_file, p.minDuration, p.maxGap,
-            p.coldSpells, p.southHemisphere, gd.temp_units,
-            gd.ndepth, gd.depth, wo);
-        out() << "Done." << std::endl;
-    }
-
-    // Per-day series with intensity + daily category (and, unless slim, temp,
-    // seas, thresh and the event flag/number).
-    if (want_daily_series) {
-        out() << "Writing per-day series" << (p.slim ? " (slim)" : "") << " to "
-              << daily_file << "..." << std::endl;
-        write_daily_netcdf(
-            daily_file, gd.lon, gd.lat, gd.nlon, gd.nlat, gd.ntime, gd.time_days,
-            p.slim ? nullptr : gd.sst.data(),
-            p.slim ? nullptr : b_seas.get(), p.slim ? nullptr : b_thresh.get(),
-            nullptr, nullptr,
-            p.slim ? nullptr : b_ev.get(), p.slim ? nullptr : b_eno.get(),
-            b_int.get(), b_cat.get(),
-            "daily", source_label, clim_file, p.minDuration, p.maxGap,
-            p.coldSpells, p.southHemisphere, gd.temp_units,
-            gd.ndepth, gd.depth, wo);
-        out() << "Done." << std::endl;
-    }
 
     // Event-metrics table.
     if (!events_file.empty()) {
@@ -424,7 +486,7 @@ static void detect_and_write_events(GridData& gd, ClimData& cd,
                 ds_rel, dp_rel, de_rel, ref_jd,
                 source_label, clim_file,
                 p.minDuration, p.maxGap, p.coldSpells,
-                p.southHemisphere, gd.temp_units, event_depth, wo, cd.pctile
+                p.southHemisphere, gd.temp_units, event_depth, wo, clim.pctile
             );
             out() << "Done." << std::endl;
         }
@@ -447,15 +509,20 @@ static std::vector<ClimData> read_climatologies(const std::vector<Analysis>& ana
     return cds;
 }
 
-static void run_analyses(GridData& gd, std::vector<ClimData>& cds, const GridData* thresh2_gd,
-                         const std::string& source_label, const DetectParams& p,
-                         const std::vector<Analysis>& analyses) {
+static void run_analyses(GridData& gd, const std::vector<AnalysisClim>& clims,
+                         const GridData* thresh2_gd, const std::string& source_label,
+                         const DetectParams& p, const std::vector<Analysis>& analyses) {
+    std::vector<double> pctile;
+    for (const auto& c : clims) pctile.push_back(c.pctile);
+    DailyProducts daily(gd, p, analyses, source_label);
     for (size_t k = 0; k < analyses.size(); ++k) {
         if (analyses.size() > 1)
             out() << "Analysis " << k + 1 << " of " << analyses.size() << std::endl;
         DetectParams q = p;
         q.coldSpells = analyses[k].coldSpells;
-        detect_and_write_events(gd, cds[k], thresh2_gd, source_label, q, analyses[k]);
+        detect_and_write_events(gd, clims[k], thresh2_gd, source_label, q, analyses[k],
+                                daily.buffers(k));
+        daily.write(k, pctile);
     }
 }
 
@@ -497,7 +564,10 @@ static void detect_files(const std::vector<std::string>& files, bool multi,
     GridData gd = read_grid(files, multi, var_name, ss, skip_bad_files, "SST data");
     auto thresh2_gd = read_thresh2(threshClim2_files, multi, threshClim2_var_name, ss,
                                    skip_bad_files);
-    run_analyses(gd, cds, thresh2_gd.get(), source_label(files, multi), p, analyses);
+    check_grids(gd, cds[0], thresh2_gd.get());
+    std::vector<AnalysisClim> clims;
+    for (const auto& cd : cds) clims.push_back({cd.seas.data(), cd.thresh.data(), cd.pctile});
+    run_analyses(gd, clims, thresh2_gd.get(), source_label(files, multi), p, analyses);
 }
 
 void detect_events(const std::string& file_in, const std::vector<Analysis>& analyses,
@@ -531,18 +601,31 @@ void detect_all(const std::vector<std::string>& files, bool multi, std::string v
     std::vector<std::string> clim_files;
     cp.pctile.clear();
     for (const auto& a : analyses) {
-        clim_files.push_back(a.clim_file);
+        // Analyses of one name share a climatology file
+        if (clim_files.empty() || a.clim_file != clim_files.back())
+            clim_files.push_back(a.clim_file);
         cp.pctile.push_back(a.pctile);
     }
     GridData gd = read_grid(files, multi, var_name, ss, skip_bad_files, "SST data");
     std::string label = source_label(files, multi);
-    compute_and_write_clim(gd, clim_files, label, clim_start, clim_end, cp);
+    ClimValues cv = compute_and_write_clim(gd, clim_files, label, clim_start, clim_end, cp);
 
-    // Detection uses the climatologies as stored, as detect_event3() would
-    std::vector<ClimData> cds = read_climatologies(analyses);
+    // Detection uses the climatology in memory: the file holds the same values
+    std::vector<AnalysisClim> clims;
+    for (size_t k = 0; k < analyses.size(); ++k)
+        clims.push_back({cv.seas.data(), cv.thresh[k].data(), cp.pctile[k]});
+    ClimData cd;   // the grid only
+    cd.lon = gd.lon;
+    cd.lat = gd.lat;
+    cd.nlon = gd.nlon;
+    cd.nlat = gd.nlat;
+    cd.ndoy = 366;
+    cd.ndepth = gd.ndepth;
+    cd.depth = gd.depth;
     auto thresh2_gd = read_thresh2(threshClim2_files, multi, threshClim2_var_name,
-                                   clim_extent_subset(cds[0], time_window(ss)), skip_bad_files);
-    run_analyses(gd, cds, thresh2_gd.get(), label, p, analyses);
+                                   clim_extent_subset(cd, time_window(ss)), skip_bad_files);
+    check_grids(gd, cd, thresh2_gd.get());
+    run_analyses(gd, clims, thresh2_gd.get(), label, p, analyses);
 }
 
 // ---- Per-day detection on arrays ----

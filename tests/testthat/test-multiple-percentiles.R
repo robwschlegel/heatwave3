@@ -184,3 +184,120 @@ test_that("inconsistent analyses are refused", {
   glo <- ts2clm3(glo_file, tempfile(), cp_glo, quiet = TRUE)
   expect_error(detect_event3(sst_file, nm, c(cl$sep[1], glo), quiet = TRUE), "share a grid")
 })
+
+# One name and several percentiles: shared climatology and per-day file
+expect_shared_equals_separate <- function(file, clims, ...) {
+  stem <- tempfile()
+  cold <- c(FALSE, TRUE, FALSE)
+  out <- detect_event3(file, stem, clims$one, pctile = pct, coldSpells = cold,
+                       quiet = TRUE, ...)
+  gridded <- intersect(c("daily", "protoevents"), names(out))
+  common <- c("lon", "lat", "t", "temp", "seas", "intensity", "depth")
+  for (i in 1:3) {
+    s <- detect_event3(file, paste0(stem, "s", i), clims$sep[i], coldSpells = cold[i],
+                       quiet = TRUE, ...)
+    suffix <- paste0("_p", pct[i])
+    if ("events" %in% names(s)) {
+      ev <- out[[paste0("events", suffix)]]
+      expect_equal(ev, paste0(stem, suffix, "_events.nc"))
+      expect_identical(sorted(ev), sorted(s[["events"]]))
+    }
+    for (g in gridded) {
+      all <- hw3_export(out[[g]])
+      one <- hw3_export(s[[g]])
+      own <- setdiff(names(one), common)
+      expect_identical(all[intersect(names(one), common)], one[intersect(names(one), common)])
+      expect_identical(unname(all[paste0(own, suffix)]), unname(one[own]))
+      for (v in paste0(own, suffix)) {
+        expect_equal(attrs(out[[g]], v)$pctile, pct[i])
+        expect_equal(attrs(out[[g]], v)$coldSpells, as.integer(cold[i]))
+      }
+      expect_identical(hw3_export(out[[g]], vars = paste0(own[1], suffix))[[paste0(own[1], suffix)]],
+                       one[[own[1]]])
+    }
+  }
+  out
+}
+
+test_that("percentiles of one name share a per-day file equal to separate files", {
+  skip_if(sst_file == "" || glo_file == "", "test data not available")
+  cl <- make_clims(sst_file, cp)
+  out <- expect_shared_equals_separate(sst_file, cl, category = TRUE, daily = "also")
+  expect_identical(names(out), c(paste0("events_p", pct), "daily"))
+  expect_shared_equals_separate(sst_file, cl, daily = "only", slim = TRUE)
+  expect_shared_equals_separate(sst_file, cl, protoEvent = TRUE, roundRes = 0L)
+  expect_shared_equals_separate(sst_file, cl, daily = "also", n_threads = 1,
+                                time_range = c("2000-01-01", "2010-12-31"),
+                                lon_range = c(26.5, 26.6))
+  expect_shared_equals_separate(glo_file, make_clims(glo_file, cp_glo, depth_range = c(0, 10)),
+                                daily = "also")
+})
+
+test_that("detect3 shares files between the percentiles of one name", {
+  glo_dir <- system.file("extdata/glorys_depth_test_annual", package = "heatwave3")
+  skip_if(sst_file == "" || glo_dir == "", "test data not available")
+  check <- function(file, period, ...) {
+    stem <- tempfile()
+    out <- detect3(file, stem, period, pctile = c(90, 10), coldSpells = c(FALSE, TRUE),
+                   quiet = TRUE, ...)
+    clim <- ts2clm3(file, paste0(stem, "s"), period, pctile = c(90, 10), quiet = TRUE)
+    s <- detect_event3(file, paste0(stem, "s"), pctile = c(90, 10),
+                       coldSpells = c(FALSE, TRUE), quiet = TRUE, ...)
+    expect_identical(names(out), c("clim", names(s)))
+    expect_identical(hw3_export(out[["clim"]]), hw3_export(clim))
+    for (n in names(s)) {
+      f <- if (grepl("events_p", n)) sorted else hw3_export
+      expect_identical(f(out[[n]]), f(s[[n]]))
+    }
+  }
+  check(sst_file, cp, category = TRUE, daily = "also")
+  check(glo_dir, cp_glo, daily = "only", slim = TRUE)
+})
+
+test_that("a shared per-day file is summarised and exported", {
+  skip_if(sst_file == "", "sst_test.nc not available")
+  txt <- capture.output(
+    out <- detect3(sst_file, tempfile(), cp, pctile = c(90, 10), coldSpells = c(FALSE, TRUE),
+                   daily = "only", slim = TRUE))
+  expect_true(any(grepl("category_p10: 1=", txt)))
+  df <- hw3_export(out[["daily"]])
+  expect_named(df, c("lon", "lat", "t", "intensity", "category_p90", "category_p10"))
+  csv <- tempfile(fileext = ".csv")
+  hw3_export(out[["daily"]], csv, chunk_size = 20000)
+  expect_equal(utils::read.csv(csv)$category_p10, df$category_p10)
+})
+
+test_that("one name needs distinct percentiles from one climatology", {
+  skip_if(sst_file == "", "sst_test.nc not available")
+  cl <- make_clims(sst_file, cp)
+  stem <- tempfile()
+  run <- function(...) detect_event3(sst_file, stem, ..., quiet = TRUE)
+  expect_error(run(cl$one, pctile = c(90, 90)), "different percentile")
+  expect_error(run(cl$sep, pctile = pct), "one 'clim_file'")
+  expect_error(run(cl$one, pctile = pct, coldSpells = c(TRUE, FALSE)),
+               "one 'coldSpells' for all percentiles")
+  expect_error(run(cl$one, pctile = c(90, 95)), "no threshold for pctile = 95")
+  expect_length(Sys.glob(paste0(stem, "*")), 0)
+})
+
+test_that("daily intensity is stored exactly, or as float when it cannot be packed", {
+  skip_if(sst_file == "", "sst_test.nc not available")
+  raw <- function(f) {
+    nc <- ncdf4::nc_open(f)
+    on.exit(ncdf4::nc_close(nc))
+    nc$var$intensity$prec
+  }
+  check <- function(roundRes, prec) {
+    f <- detect3(sst_file, tempfile(), cp, daily = "only", roundRes = roundRes,
+                 quiet = TRUE)[["daily"]]
+    expect_identical(raw(f), prec)
+    df <- hw3_export(f)
+    # seas and temp are floats in the file: close, then exactly rounded
+    expect_lt(max(abs(df$intensity - (df$temp - df$seas)), na.rm = TRUE),
+              if (prec == "int") 0.51 * 10^-roundRes + 1e-4 else 1e-4)
+    if (prec == "int") expect_identical(df$intensity, round(df$intensity, roundRes))
+  }
+  check(4L, "int")
+  check(2L, "int")
+  check(0L, "float")  # 0: not rounded
+})

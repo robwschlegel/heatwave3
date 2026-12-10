@@ -1,6 +1,7 @@
 #include "netcdf_io.h"
 #include "hw3_log.h"
 #include "hw3_h5chunk.h"
+#include "hw3_omp.h"
 #include <netcdf.h>
 #include <cstring>
 #include <algorithm>
@@ -677,6 +678,25 @@ struct GridPut {
     ChunkSrc src;
 };
 
+// Writes a whole variable with netCDF
+static void put_var(int ncid, int varid, const ChunkSrc& c) {
+    std::string what = "put " + c.name;
+    switch (c.kind) {
+    case ChunkSrc::DOUBLE:
+        nc_check(nc_put_var_double(ncid, varid, static_cast<const double*>(c.data)), what);
+        break;
+    case ChunkSrc::FLOAT:
+        nc_check(nc_put_var_float(ncid, varid, static_cast<const float*>(c.data)), what);
+        break;
+    case ChunkSrc::SCHAR:
+        nc_check(nc_put_var_schar(ncid, varid, static_cast<const signed char*>(c.data)), what);
+        break;
+    case ChunkSrc::INT:
+        nc_check(nc_put_var_int(ncid, varid, static_cast<const int*>(c.data)), what);
+        break;
+    }
+}
+
 // Stores the gridded variables of a file whose definitions and coordinates
 // are complete, then closes it. Compressed variables are compressed on all
 // threads and stored through HDF5 (hw3_h5chunk.h) when the build allows it;
@@ -694,25 +714,50 @@ static void put_gridded_and_close(int ncid, const std::string& file,
         nc_check(nc_open(file.c_str(), NC_WRITE, &ncid), "reopen " + file);
     }
     for (size_t i = 0; i < vars.size(); ++i) {
-        if (done[i]) continue;
-        const ChunkSrc& c = vars[i].src;
-        std::string what = "put " + c.name;
-        switch (c.kind) {
-        case ChunkSrc::DOUBLE:
-            nc_check(nc_put_var_double(ncid, vars[i].varid, static_cast<const double*>(c.data)), what);
-            break;
-        case ChunkSrc::FLOAT:
-            nc_check(nc_put_var_float(ncid, vars[i].varid, static_cast<const float*>(c.data)), what);
-            break;
-        case ChunkSrc::SCHAR:
-            nc_check(nc_put_var_schar(ncid, vars[i].varid, static_cast<const signed char*>(c.data)), what);
-            break;
-        case ChunkSrc::INT:
-            nc_check(nc_put_var_int(ncid, vars[i].varid, static_cast<const int*>(c.data)), what);
-            break;
-        }
+        if (!done[i]) put_var(ncid, vars[i].varid, vars[i].src);
     }
     nc_check(nc_close(ncid), "close " + file);
+}
+
+std::string pctile_suffix(double pctile) {
+    char buf[40];
+    snprintf(buf, sizeof(buf), "_p%.10g", pctile);
+    return buf;
+}
+
+int pack_floats(float* x, size_t n, int n_threads) {
+    // In blocks, on all threads; memcpy because x holds floats, then ints
+    const size_t block = 1 << 20;
+    const int nblocks = static_cast<int>((n + block - 1) / block);
+    const int nt = n_threads > 0 ? n_threads : get_threads();
+    double pow10 = 1.0;
+    for (int d = 0; d <= 9; ++d, pow10 *= 10.0) {
+        std::atomic<bool> fits(true);
+        parallel_for(nblocks, nt, [&](int, int b) {
+            if (!fits) return;
+            const size_t end = std::min(n, (b + size_t(1)) * block);
+            for (size_t i = b * block; i < end; ++i) {
+                if (std::isnan(x[i])) continue;
+                double k = std::round(x[i] * pow10);
+                // NC_FILL_INT (-2147483647) is reserved for NaN
+                if (!(std::fabs(k) <= 2147483646.0) || static_cast<float>(k / pow10) != x[i]) {
+                    fits = false;
+                    return;
+                }
+            }
+        }, [](int) {});
+        if (!fits) continue;
+        parallel_for(nblocks, nt, [&](int, int b) {
+            const size_t end = std::min(n, (b + size_t(1)) * block);
+            for (size_t i = b * block; i < end; ++i) {
+                int k = std::isnan(x[i]) ? NC_FILL_INT
+                                         : static_cast<int>(std::round(x[i] * pow10));
+                std::memcpy(x + i, &k, sizeof(k));
+            }
+        }, [](int) {});
+        return d;
+    }
+    return -1;
 }
 
 void write_clim_netcdf(const std::string& file_out,
@@ -793,11 +838,7 @@ void write_clim_netcdf(const std::string& file_out,
     std::vector<int> thresh_varids;
     for (size_t k = 0; k < thresh.size(); ++k) {
         std::string name = "thresh";
-        if (thresh.size() > 1) {
-            char num[32];
-            snprintf(num, sizeof(num), "_p%.10g", pctile[k]);
-            name += num;
-        }
+        if (thresh.size() > 1) name += pctile_suffix(pctile[k]);
         thresh_names.push_back(name);
         p_thresh.push_back(pack_exact(thresh[k]->data(), thresh[k]->size()));
         int vid = def_real_var(ncid, name.c_str(), ndims_data, dims_data, p_thresh[k]);
@@ -1351,31 +1392,24 @@ void write_event_netcdf(const std::string& file_out,
 
 // ---- Write per-day NetCDF ([lon, lat, time]) ----
 
-void write_daily_netcdf(const std::string& file_out,
-                        const std::vector<double>& lon,
-                        const std::vector<double>& lat,
-                        int nlon, int nlat, int ntime,
-                        const std::vector<int>& time_days,
-                        const double* temp,
-                        const float* seas,
-                        const float* thresh,
-                        const signed char* threshCriterion,
-                        const signed char* durationCriterion,
-                        const signed char* event,
-                        const int* event_no,
-                        const float* intensity,
-                        const signed char* category,
-                        const std::string& product,
-                        const std::string& source_file,
-                        const std::string& clim_file,
-                        int minDuration,
-                        int maxGap,
-                        bool coldSpells,
-                        bool southHemisphere,
-                        const std::string& temp_units,
-                        int ndepth,
-                        const std::vector<double>& depth,
-                        const WriteOpts& wo) {
+void create_daily_netcdf(const std::string& file_out,
+                         const std::vector<double>& lon,
+                         const std::vector<double>& lat,
+                         int nlon, int nlat, int ntime,
+                         const std::vector<int>& time_days,
+                         const DailyArrays& a,
+                         const std::vector<double>& pctile,
+                         const std::vector<bool>& coldSpells,
+                         const std::string& product,
+                         const std::string& source_file,
+                         const std::string& clim_file,
+                         int minDuration,
+                         int maxGap,
+                         bool southHemisphere,
+                         const std::string& temp_units,
+                         int ndepth,
+                         const std::vector<double>& depth,
+                         const WriteOpts& wo) {
     int ncid;
     nc_check(nc_create(file_out.c_str(), NC_NETCDF4 | NC_CLOBBER, &ncid),
              "create " + file_out);
@@ -1421,51 +1455,64 @@ void write_daily_netcdf(const std::string& file_out,
     int ndims_data = has_depth ? 4 : 3;
     int* dims_data = has_depth ? dims4 : dims3;
 
-    auto def_fvar = [&](const char* name, const char* long_name, const char* units) -> int {
+    auto def_var = [&](const std::string& name, const char* long_name, nc_type type,
+                       bool units) -> int {
         int vid;
-        nc_check(nc_def_var(ncid, name, NC_FLOAT, ndims_data, dims_data, &vid), name);
+        nc_check(nc_def_var(ncid, name.c_str(), type, ndims_data, dims_data, &vid), name);
         nc_put_att_text(ncid, vid, "long_name", strlen(long_name), long_name);
-        if (units) nc_put_att_text(ncid, vid, "units", strlen(units), units);
+        if (units) nc_put_att_text(ncid, vid, "units", temp_units.size(), temp_units.c_str());
         def_deflate(ncid, vid, wo);
         return vid;
     };
-    auto def_bvar = [&](const char* name, const char* long_name) -> int {
-        int vid;
-        nc_check(nc_def_var(ncid, name, NC_BYTE, ndims_data, dims_data, &vid), name);
-        nc_put_att_text(ncid, vid, "long_name", strlen(long_name), long_name);
-        def_deflate(ncid, vid, wo);
-        return vid;
+    const bool several = pctile.size() > 1;
+    // Variables of one analysis: with several, each has the suffix of its
+    // percentile and records its percentile and direction
+    auto def_own = [&](const std::string& name, const char* long_name, nc_type type, bool units,
+                       size_t k) {
+        int vid = def_var(several ? name + pctile_suffix(pctile[k]) : name, long_name, type, units);
+        if (!several) return;
+        nc_put_att_double(ncid, vid, "pctile", NC_DOUBLE, 1, &pctile[k]);
+        int cs = coldSpells[k] ? 1 : 0;
+        nc_put_att_int(ncid, vid, "coldSpells", NC_INT, 1, &cs);
     };
-    auto def_ivar = [&](const char* name, const char* long_name) -> int {
-        int vid;
-        nc_check(nc_def_var(ncid, name, NC_INT, ndims_data, dims_data, &vid), name);
-        nc_put_att_text(ncid, vid, "long_name", strlen(long_name), long_name);
-        def_deflate(ncid, vid, wo);
-        return vid;
+    auto def_intensity = [&]() {
+        if (!a.intensity) return;
+        const bool packed = a.intensity_decimals >= 0;
+        int vid = def_var("intensity", "temperature anomaly (temp - seas)",
+                          packed ? NC_INT : NC_FLOAT, true);
+        if (!packed) return;
+        double scale = std::pow(10.0, -a.intensity_decimals);
+        nc_put_att_double(ncid, vid, "scale_factor", NC_DOUBLE, 1, &scale);
+        int fill = NC_FILL_INT;
+        nc_put_att_int(ncid, vid, "_FillValue", NC_INT, 1, &fill);
     };
 
-    int v_temp = -1, v_seas = -1, v_thresh = -1, v_tc = -1, v_dc = -1;
-    int v_ev = -1, v_eno = -1, v_int = -1, v_cat = -1;
-    if (temp)   v_temp   = def_fvar("temp", "sea water temperature", temp_units.c_str());
-    if (seas)   v_seas   = def_fvar("seas", "seasonal climatology", temp_units.c_str());
-    if (thresh) v_thresh = def_fvar("thresh", "threshold climatology", temp_units.c_str());
-    if (threshCriterion)
-        v_tc = def_bvar("threshCriterion", "temperature exceeds threshold (1=yes)");
-    if (durationCriterion)
-        v_dc = def_bvar("durationCriterion", "within a run of at least minDuration days (1=yes)");
-    if (event)  v_ev = def_bvar("event", "day within a detected event (1=yes)");
-    if (event_no) v_eno = def_ivar("event_no", "event number within pixel (0=none)");
-    if (intensity)
-        v_int = def_fvar("intensity", "temperature anomaly (temp - seas)", temp_units.c_str());
-    if (category)
-        v_cat = def_bvar("category", "daily Hobday category (0=none, 1=I ... 4=IV)");
+    if (a.temp) def_var("temp", "sea water temperature", NC_FLOAT, true);
+    if (a.seas) def_var("seas", "seasonal climatology", NC_FLOAT, true);
+    if (several) def_intensity();
+    for (size_t k = 0; k < pctile.size(); ++k) {
+        if (a.thresh) def_own("thresh", "threshold climatology", NC_FLOAT, true, k);
+        if (a.threshCriterion)
+            def_own("threshCriterion", "temperature exceeds threshold (1=yes)", NC_BYTE, false, k);
+        if (a.durationCriterion)
+            def_own("durationCriterion", "within a run of at least minDuration days (1=yes)",
+                    NC_BYTE, false, k);
+        if (a.event) def_own("event", "day within a detected event (1=yes)", NC_BYTE, false, k);
+        if (a.event_no)
+            def_own("event_no", "event number within pixel (0=none)", NC_INT, false, k);
+        if (!several) def_intensity();
+        if (a.category)
+            def_own("category", "daily Hobday category (0=none, 1=I ... 4=IV)", NC_BYTE, false, k);
+    }
 
     nc_put_att_text(ncid, NC_GLOBAL, "source_file", source_file.size(), source_file.c_str());
     nc_put_att_text(ncid, NC_GLOBAL, "climatology_file", clim_file.size(), clim_file.c_str());
     nc_put_att_int(ncid, NC_GLOBAL, "minDuration", NC_INT, 1, &minDuration);
     nc_put_att_int(ncid, NC_GLOBAL, "maxGap", NC_INT, 1, &maxGap);
-    int cs = coldSpells ? 1 : 0;
-    nc_put_att_int(ncid, NC_GLOBAL, "coldSpells", NC_INT, 1, &cs);
+    std::vector<int> cs(coldSpells.begin(), coldSpells.end());
+    nc_put_att_int(ncid, NC_GLOBAL, "coldSpells", NC_INT, cs.size(), cs.data());
+    if (!is_na(pctile[0]))
+        nc_put_att_double(ncid, NC_GLOBAL, "pctile", NC_DOUBLE, pctile.size(), pctile.data());
     const char* conv = "CF-1.8";
     nc_put_att_text(ncid, NC_GLOBAL, "Conventions", 6, conv);
     const char* created_by = "heatwave3";
@@ -1486,26 +1533,63 @@ void write_daily_netcdf(const std::string& file_out,
         time_vals[t] = static_cast<double>(time_days[t] - 2440588);  // jd -> days since 1970
     nc_check(nc_put_var_double(ncid, time_varid, time_vals.data()), "put time");
 
-    // Data buffers are pixel-major [pixel][time] = [lon][lat][depth][time]
-    // (or [lon][lat][time] when ndepth == 1), which is
-    // exactly the declared dimension order, so write directly. Real-valued
-    // variables are NC_FLOAT; nc_put_var_double converts (NaN stays NaN -> NA).
+    nc_check(nc_close(ncid), "close " + file_out);
+}
+
+void write_daily_data(const std::string& file, const DailyArrays& a,
+                      const std::string& suffix, bool shared, const WriteOpts& wo) {
+    // The arrays are pixel-major [lon][lat][depth][time] (or [lon][lat][time]
+    // when ndepth == 1), exactly the declared dimension order, so they are
+    // written directly. temp is stored as NC_FLOAT (NaN stays NaN -> NA).
+    std::vector<ChunkSrc> srcs;
+    auto add = [&](const std::string& name, const void* data, ChunkSrc::Kind kind) {
+        if (data) srcs.push_back({name, data, kind});
+    };
+    if (shared) {
+        add("temp", a.temp, ChunkSrc::DOUBLE);
+        add("seas", a.seas, ChunkSrc::FLOAT);
+        add("intensity", a.intensity,
+            a.intensity_decimals >= 0 ? ChunkSrc::INT : ChunkSrc::FLOAT);
+    }
+    add("thresh" + suffix, a.thresh, ChunkSrc::FLOAT);
+    add("threshCriterion" + suffix, a.threshCriterion, ChunkSrc::SCHAR);
+    add("durationCriterion" + suffix, a.durationCriterion, ChunkSrc::SCHAR);
+    add("event" + suffix, a.event, ChunkSrc::SCHAR);
+    add("event_no" + suffix, a.event_no, ChunkSrc::INT);
+    add("category" + suffix, a.category, ChunkSrc::SCHAR);
+
     std::vector<GridPut> grid;
-    if (temp)   grid.push_back({v_temp, {"temp", temp, ChunkSrc::DOUBLE}});
-    if (seas)   grid.push_back({v_seas, {"seas", seas, ChunkSrc::FLOAT}});
-    if (thresh) grid.push_back({v_thresh, {"thresh", thresh, ChunkSrc::FLOAT}});
-    if (threshCriterion)
-        grid.push_back({v_tc, {"threshCriterion", threshCriterion, ChunkSrc::SCHAR}});
-    if (durationCriterion)
-        grid.push_back({v_dc, {"durationCriterion", durationCriterion, ChunkSrc::SCHAR}});
-    if (event)  grid.push_back({v_ev, {"event", event, ChunkSrc::SCHAR}});
-    if (event_no) grid.push_back({v_eno, {"event_no", event_no, ChunkSrc::INT}});
-    if (intensity) grid.push_back({v_int, {"intensity", intensity, ChunkSrc::FLOAT}});
-    if (category) grid.push_back({v_cat, {"category", category, ChunkSrc::SCHAR}});
-    put_gridded_and_close(ncid, file_out, grid, wo);
+    int ncid;
+    nc_check(nc_open(file.c_str(), NC_WRITE, &ncid), "open " + file);
+    for (const auto& c : srcs) {
+        int vid;
+        nc_check(nc_inq_varid(ncid, c.name.c_str(), &vid), "inq " + c.name);
+        grid.push_back({vid, c});
+    }
+    put_gridded_and_close(ncid, file, grid, wo);
 }
 
 // ---- Streaming hyperslab subset of a gridded product ----
+
+// The variables of a per-day file that belong to one of several analyses
+// ("category_p90", ...), in file order
+static std::vector<std::string> per_analysis_vars(int ncid) {
+    std::vector<std::string> out;
+    int nvars;
+    nc_check(nc_inq_nvars(ncid, &nvars), "inq nvars");
+    for (int v = 0; v < nvars; ++v) {
+        char vn[NC_MAX_NAME + 1];
+        nc_check(nc_inq_varname(ncid, v, vn), "inq varname");
+        double p = att_scalar(ncid, v, "pctile");
+        std::string name = vn;
+        if (is_na(p)) continue;
+        std::string suffix = pctile_suffix(p);
+        if (name.size() > suffix.size() &&
+            name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)
+            out.push_back(name);
+    }
+    return out;
+}
 
 SubsetResult read_subset_netcdf(const std::string& file,
                                 const std::vector<double>& lon_range,
@@ -1626,6 +1710,7 @@ SubsetResult read_subset_netcdf(const std::string& file,
     for (const auto& nm : avail) {
         int v; if (nc_inq_varid(ncid, nm.c_str(), &v) == NC_NOERR) present.push_back(nm);
     }
+    if (!is_clim) for (const auto& nm : per_analysis_vars(ncid)) present.push_back(nm);
     std::vector<std::string> wanted = vars.empty() ? present : vars;
     for (const auto& w : wanted) {
         if (std::find(present.begin(), present.end(), w) == present.end()) {
@@ -1657,7 +1742,7 @@ SubsetResult read_subset_netcdf(const std::string& file,
 
     // Hyperslab dims: [lon, lat, third] (3D) or [lon, lat, depth, third] (4D),
     // matching the on-disk layout written by write_clim_netcdf()/
-    // write_daily_netcdf(). nc_get_vara_*() infers dimensionality from the
+    // create_daily_netcdf(). nc_get_vara_*() infers dimensionality from the
     // variable itself, so a 3D variable only reads start/count[0..2] -- the
     // reassignment below folds the unused depth slot out of the way for that
     // case rather than needing a separate 3-vs-4-element code path.
@@ -1847,6 +1932,22 @@ DailyData read_daily_netcdf(const std::string& daily_file) {
     rd_b("event", dd.event);
     rd_b("category", dd.category);
     rd_i("event_no", dd.event_no);
+
+    for (const auto& name : per_analysis_vars(ncid)) {
+        int vid;
+        nc_type type;
+        nc_check(nc_inq_varid(ncid, name.c_str(), &vid), "inq " + name);
+        nc_check(nc_inq_vartype(ncid, vid, &type), "type " + name);
+        SubsetVar sv;
+        sv.name = name;
+        sv.is_double = type == NC_FLOAT || type == NC_DOUBLE;
+        if (sv.is_double) {
+            rd_f(name.c_str(), sv.dbl);
+        } else {
+            rd_i(name.c_str(), sv.intg);
+        }
+        dd.per_analysis.push_back(std::move(sv));
+    }
 
     nc_close(ncid);
     return dd;

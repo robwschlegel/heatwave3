@@ -7,6 +7,8 @@ pixel = (ilon * nlat + ilat) * ndepth + idepth, then the third axis
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -74,21 +76,12 @@ def daily_df(dd: dict, start: int = 0, stop: int | None = None) -> pd.DataFrame:
         "t": np.tile(jd_to_datetime(dd["time_jd"]), len(pixels)),
     })
     # temp / seas / thresh are absent from slim daily files (intensity + category)
-    for k in ("temp", "seas", "thresh"):
+    for k in ("temp", "seas", "thresh", "threshCriterion", "durationCriterion", "intensity",
+              "event", "event_no", "category"):
         if has(k):
-            df[k] = dd[k][sl]
-    if has("threshCriterion"):
-        df["threshCriterion"] = dd["threshCriterion"][sl] != 0
-    if has("durationCriterion"):
-        df["durationCriterion"] = dd["durationCriterion"][sl] != 0
-    if has("intensity"):
-        df["intensity"] = dd["intensity"][sl]
-    if has("event"):
-        df["event"] = dd["event"][sl] != 0
-    if has("event_no"):
-        df["event_no"] = nullable_int(dd["event_no"][sl])
-    if has("category"):
-        df["category"] = nullable_int(dd["category"][sl])
+            df[k] = _finalize(k, dd[k][sl])
+    for k, values in dd["per_analysis"].items():
+        df[k] = _finalize(k, values[sl])
     if has_depth:
         df["depth"] = np.repeat(dd["depth"][idepth], ntime)
     return df
@@ -155,10 +148,21 @@ def subset_df(sub: dict) -> pd.DataFrame:
 
 
 def _finalize_subset(df: pd.DataFrame, vnames: list[str]) -> pd.DataFrame:
-    for v in ("threshCriterion", "durationCriterion", "event"):
-        if v in vnames:
-            df[v] = df[v].to_numpy() != 0
-    for v in ("event_no", "category"):
-        if v in vnames:
-            df[v] = nullable_int(df[v].to_numpy())
+    for v in vnames:
+        df[v] = _finalize(v, df[v].to_numpy())
     return df
+
+
+def base_var(name: str) -> str:
+    """"category" for "category_p90": a variable of one of several percentiles."""
+    return re.sub(r"_p[0-9.]+$", "", name)
+
+
+def _finalize(name: str, x):
+    """Flags as bool, and no event or category (0) as missing."""
+    base = base_var(name)
+    if base in ("threshCriterion", "durationCriterion", "event"):
+        return x != 0
+    if base in ("event_no", "category"):
+        return nullable_int(x)
+    return x

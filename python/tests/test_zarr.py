@@ -511,3 +511,15 @@ def test_several_thresholds_as_zarr(tmp_path):
         pd.testing.assert_frame_equal(hw3.hw3_export(x["events"]), hw3.hw3_export(y["events"]),
                                       check_exact=True)
     no_temp_files(tmp_path)
+
+
+def test_shared_daily_file_as_zarr(tmp_path):
+    import xarray as xr
+    out = hw3.detect3(SST, tmp_path / "c", CP, pctile=[90, 10], coldSpells=[False, True],
+                      daily="also", quiet=True, zarr_out=tmp_path)
+    assert sorted(p.name for p in tmp_path.glob("*.zarr")) == [
+        "c_clim.zarr", "c_events_daily.zarr", "c_p10_events.zarr", "c_p90_events.zarr"]
+    with (xr.open_dataset(out["daily"], mask_and_scale=False) as nc,
+          xr.open_zarr(tmp_path / "c_events_daily.zarr", mask_and_scale=False) as z):
+        xr.testing.assert_equal(nc, z)
+        assert z["category_p10"].attrs["coldSpells"] == 1

@@ -35,7 +35,7 @@ def assert_same_as_daily(arrays, daily):
     event, event_no, intensity, category = arrays
     np.testing.assert_array_equal(event, daily["event"].astype(bool))
     np.testing.assert_array_equal(event_no, daily["event_no"])
-    # the per-day file stores intensity as float, as the array output
+    # the array holds floats, the file the exact decimal values
     np.testing.assert_array_equal(intensity, daily["intensity"].astype(np.float32))
     np.testing.assert_array_equal(category, daily["category"])
 

@@ -69,11 +69,10 @@ save_fig(ax, "blob_area")
 
 # multiple-percentiles.md
 both = os.path.join(os.path.dirname(stem), "demo_both")
-clim = hw3.ts2clm3(sst_file, both, ("1982-01-01", "2011-12-31"), pctile=[90, 10], quiet=True)
-mhw, mcs = hw3.detect_event3(sst_file, [both + "_mhw", both + "_mcs"], clim_file=clim,
-                             pctile=[90, 10], coldSpells=[False, True], quiet=True)
-heatwaves = hw3.hw3_export(mhw["events"])
-coldspells = hw3.hw3_export(mcs["events"])
+out = hw3.detect3(sst_file, both, ("1982-01-01", "2011-12-31"), pctile=[90, 10],
+                  coldSpells=[False, True], quiet=True)
+heatwaves = hw3.hw3_export(out["events_p90"])
+coldspells = hw3.hw3_export(out["events_p10"])
 save_text("percentiles", pd.DataFrame({
     "events": [len(heatwaves), len(coldspells)],
     "mean duration (days)": [heatwaves["duration"].mean(), coldspells["duration"].mean()],

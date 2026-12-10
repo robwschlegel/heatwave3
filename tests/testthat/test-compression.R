@@ -48,6 +48,9 @@ test_that("the parallel writer gives the same files as netCDF's serial writer", 
     p <- products(stem)
     p$events <- sorted_events(p$events)
     p$proto <- hw3_export(paste0(stem, "p_protoevents.nc"))
+    shared <- detect3(sst, paste0(stem, "s"), cp, pctile = c(90, 10), coldSpells = c(FALSE, TRUE),
+                      daily = "only", n_threads = 2L, quiet = TRUE, ...)
+    p$shared <- hw3_export(shared[["daily"]])
     p
   }
   for (lv in c(1L, 6L)) {

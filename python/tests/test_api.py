@@ -352,9 +352,8 @@ def test_each_percentile_needs_its_own_name(tmp_path):
         hw3.ts2clm3(SST, a, CP, pctile=[90, 90], quiet=True)
     with pytest.raises(ValueError, match="its own 'name'"):
         hw3.ts2clm3(SST, [a, a], CP, pctile=[90, 10], quiet=True)
-    for name, pctile in ((a, [90, 10]), ([a, b], 90)):
-        with pytest.raises(ValueError, match="one 'pctile' for each 'name'"):
-            hw3.detect3(SST, name, CP, pctile=pctile, quiet=True)
+    with pytest.raises(ValueError, match="one 'pctile' for each 'name'"):
+        hw3.detect3(SST, [a, b], CP, pctile=90, quiet=True)
     assert not list(tmp_path.iterdir())
 
 
@@ -437,6 +436,53 @@ def test_several_analyses_equal_separate_calls(clims, tmp_path, kw):
         same_products(out[i], s)
         same_products(out3[i], {"clim": sep[i], **s})
     with pytest.raises(ValueError, match="one 'pctile' for all"):
-        hw3.detect_event3(SST, tmp_path / "x", one, pctile=PCT, quiet=True)
+        hw3.detect_event3(SST, [tmp_path / "x", tmp_path / "y"], one, pctile=PCT, quiet=True)
     with pytest.raises(ValueError, match="its own 'name'"):
         hw3.detect_event3(SST, ["x", "x"], one, quiet=True)
+
+
+@pytest.mark.parametrize("kw", [dict(category=True, daily="also"), dict(daily="only", slim=True),
+                                dict(protoEvent=True)])
+def test_percentiles_of_one_name_share_files(clims, tmp_path, kw):
+    one, sep = clims
+    out = hw3.detect_event3(SST, tmp_path / "m", one, pctile=PCT, coldSpells=COLD, quiet=True,
+                            **kw)
+    out3 = hw3.detect3(SST, tmp_path / "t", CP, pctile=PCT, coldSpells=COLD, quiet=True, **kw)
+    same_products({"clim": one}, {"clim": out3.pop("clim")})
+    assert list(out3) == list(out)
+    gridded = "protoevents" if "protoEvent" in kw else "daily"
+    shared = hw3.hw3_export(out[gridded])
+    pd.testing.assert_frame_equal(hw3.hw3_export(out3[gridded]), shared, check_exact=True)
+    for i, p in enumerate(PCT):
+        s = hw3.detect_event3(SST, tmp_path / f"s{i}", sep[i], coldSpells=COLD[i], quiet=True,
+                              **kw)
+        df = hw3.hw3_export(s[gridded])
+        mine = df.rename(columns={v: f"{v}_p{p}" for v in df
+                                  if v not in ("lon", "lat", "t", "temp", "seas", "intensity")})
+        pd.testing.assert_frame_equal(shared[list(mine)], mine, check_exact=True)
+        if "events" in s:
+            same_products({"events": out[f"events_p{p}"]}, {"events": s["events"]})
+            same_products({"events": out3[f"events_p{p}"]}, {"events": s["events"]})
+    # the hyperslab and chunked readers give the same columns
+    v = [c for c in shared if c.endswith("_p10")]
+    sub = hw3.hw3_export(out[gridded], vars=v)
+    pd.testing.assert_frame_equal(sub[v], shared[v])
+    hw3.hw3_export(out[gridded], tmp_path / "d.csv", chunk_size=20000)
+    pd.testing.assert_frame_equal(pd.read_csv(tmp_path / "d.csv", parse_dates=["t"]), shared,
+                                  check_dtype=False)
+
+
+def test_percentiles_of_one_name_errors(clims, tmp_path):
+    one, sep = clims
+    x = tmp_path / "x"
+    with pytest.raises(ValueError, match="different percentile"):
+        hw3.detect_event3(SST, x, one, pctile=[90, 90], quiet=True)
+    with pytest.raises(ValueError, match="different percentile"):
+        hw3.detect_event3(SST, x, one, pctile=[90, None], quiet=True)
+    with pytest.raises(ValueError, match="one 'clim_file'"):
+        hw3.detect_event3(SST, x, sep, pctile=PCT, quiet=True)
+    with pytest.raises(ValueError, match="one 'coldSpells' for all percentiles"):
+        hw3.detect_event3(SST, x, one, pctile=PCT, coldSpells=[True, False], quiet=True)
+    with pytest.raises(RuntimeError, match="no threshold for pctile = 95"):
+        hw3.detect_event3(SST, x, one, pctile=[90, 95], quiet=True)
+    assert not list(tmp_path.iterdir())

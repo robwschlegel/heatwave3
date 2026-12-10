@@ -10,7 +10,8 @@
 #' @param name Output base name (a path stem). Events are written to
 #'   \code{paste0(name, "_events.nc")}; the per-day products use
 #'   \code{"_events_daily.nc"} and \code{"_protoevents.nc"}. The directory must
-#'   exist. A vector of names runs several analyses; see \emph{Several analyses}.
+#'   exist. A vector of names, or of \code{pctile}, runs several analyses; see
+#'   \emph{Several analyses}.
 #' @param clim_file Path to the climatology NetCDF from \code{\link{ts2clm3}}.
 #'   When \code{NULL} (the default), \code{paste0(name, "_clim.nc")} is used.
 #'   May be a vector, one for each \code{name}.
@@ -40,7 +41,8 @@
 #' @param threshClim2_var_name Name of the secondary criterion variable. If
 #'   \code{NULL}, it is auto-detected.
 #' @param coldSpells Logical. Detect cold-spells instead of heatwaves?
-#'   Default \code{FALSE}. May be a vector, one for each \code{name}.
+#'   Default \code{FALSE}. May be a vector, one for each \code{name} or
+#'   \code{pctile}.
 #' @param category Logical. Compute Hobday et al. (2018) severity categories
 #'   (I Moderate through IV Extreme) inline during detection? Categories are
 #'   written to the event NetCDF as additional variables. Default \code{FALSE}.
@@ -88,18 +90,32 @@
 #'
 #' @param pctile Percentile of the threshold to use. Needed only when
 #'   \code{clim_file} holds several (see \code{\link{ts2clm3}}); \code{NULL}
-#'   (the default) uses the only one. May be a vector, one for each \code{name}.
+#'   (the default) uses the only one. May be a vector: one for each \code{name},
+#'   or several for one \code{name} (see \emph{Several analyses}).
 #'
 #' @section Several analyses:
 #' Heatwaves and cold-spells (or any set of percentiles) can be detected from
-#' one read of the SST. Give a \code{name} for each analysis, and \code{clim_file}, \code{pctile} and \code{coldSpells}
-#' either one value for all or one for each. Every other argument applies to all
-#' analyses, and the climatologies must be on the same grid. The results are
-#' identical to those of separate calls.
+#' one read of the SST, in two ways. Every other argument applies to all
+#' analyses, and the results are identical to those of separate calls.
+#'
+#' With one \code{name} and several \code{pctile}s (and one \code{coldSpells}
+#' for all or one for each), the per-day values that do not depend on the
+#' percentile are computed and stored only once. The climatology file must hold
+#' every percentile. Each has its own event table,
+#' \code{paste0(name, "_p90_events.nc")} etc., and all share one per-day file,
+#' in which \code{temp}, \code{seas} and \code{intensity} appear once and the
+#' other variables once for each percentile: \code{category_p90},
+#' \code{category_p10}, \code{event_p90}, etc.
+#'
+#' With several \code{name}s, each has its own files. Give \code{clim_file},
+#' \code{pctile} and \code{coldSpells} either one value for all or one for each.
+#' The climatologies must be on the same grid.
 #'
 #' @return Invisibly returns a named character vector of the NetCDF files
 #'   written (a subset of \code{events}, \code{daily}, \code{protoevents}), or a
-#'   list of these, one for each \code{name}, when there are several. Use
+#'   list of these, one for each \code{name}, when there are several. With
+#'   several \code{pctile}s for one \code{name}, the event tables are named
+#'   \code{events_p90}, \code{events_p10}, etc. Use
 #'   \code{\link{hw3_export}} to read any of them into a \code{data.frame} or to
 #'   export to CSV/RDS/Parquet.
 #'
@@ -119,9 +135,8 @@
 #' # Heatwaves and cold-spells, reading the SST once
 #' ts2clm3(sst_file, name = stem, pctile = c(90, 10),
 #'         climatologyPeriod = c("1982-01-01", "2011-12-31"))
-#' detect_event3(sst_file, name = paste0(stem, c("_mhw", "_mcs")),
-#'               clim_file = paste0(stem, "_clim.nc"),
-#'               pctile = c(90, 10), coldSpells = c(FALSE, TRUE))
+#' detect_event3(sst_file, name = stem, pctile = c(90, 10),
+#'               coldSpells = c(FALSE, TRUE), daily = "also")
 #' }
 detect_event3 <- function(
   file_in,
@@ -283,16 +298,27 @@ detect_event3 <- function(
   invisible(if (length(written) == 1) written[[1]] else written)
 }
 
-# Settings and output paths of each analysis, one element per name. A non-empty
-# path tells the C++ layer to write that product; "" skips it.
+# Settings and output paths of each analysis: one per name, or one per 'pctile'
+# when a single name has several, which then share one file of each gridded
+# product. A non-empty path tells the C++ layer to write that product; "" skips it.
 .hw3_analyses <- function(name, clim_file, pctile, coldSpells, daily, protoEvent) {
-  n <- length(name)
-  if (n == 0 || anyDuplicated(name)) {
+  if (length(name) == 0 || anyDuplicated(name)) {
     stop("Each analysis needs its own 'name'.", call. = FALSE)
+  }
+  shared <- length(name) == 1 && length(pctile) > 1
+  n <- if (shared) length(pctile) else length(name)
+  suffix <- if (shared) sprintf("_p%.10g", as.double(pctile)) else rep("", n)
+  if (shared && (anyNA(pctile) || anyDuplicated(suffix))) {
+    stop("Each 'pctile' must be a different percentile.", call. = FALSE)
+  }
+  if (shared && length(clim_file) != 1) {
+    stop("Give one 'clim_file', which holds every 'pctile', for one 'name'.",
+         call. = FALSE)
   }
   each <- function(x, what) {
     if (!length(x) %in% c(1L, n)) {
-      stop("Give one '", what, "' for all names, or one for each.", call. = FALSE)
+      stop("Give one '", what, "' for all ", if (shared) "percentiles" else "names",
+           ", or one for each.", call. = FALSE)
     }
     rep_len(x, n)
   }
@@ -306,14 +332,22 @@ detect_event3 <- function(
     clim_file = each(clim_file, "clim_file"),
     pctile = as.double(each(pctile, "pctile")),
     coldSpells = each(coldSpells, "coldSpells"),
-    events = if (protoEvent || daily == "only") none else .hw3_events_path(name),
-    daily = if (daily %in% c("also", "only")) .hw3_daily_path(name) else none,
-    protoevents = if (protoEvent) .hw3_proto_path(name) else none
+    events = if (protoEvent || daily == "only") none else .hw3_events_path(paste0(name, suffix)),
+    daily = if (daily %in% c("also", "only")) rep_len(.hw3_daily_path(name), n) else none,
+    protoevents = if (protoEvent) rep_len(.hw3_proto_path(name), n) else none,
+    suffix = suffix
   )
 }
 
-# Paths written by each analysis (no events file when no events were detected)
+# Paths written for each name (no events file when no events were detected)
 .hw3_written <- function(an) {
+  if (nzchar(an$suffix[1])) {
+    events <- an$events
+    names(events) <- paste0("events", an$suffix)
+    w <- c(events, daily = an$daily[1], protoevents = an$protoevents[1])
+    w <- w[nzchar(w)]
+    return(list(w[file.exists(w)]))
+  }
   lapply(seq_along(an$clim_file), function(i) {
     w <- c(events = an$events[i], daily = an$daily[i], protoevents = an$protoevents[i])
     w <- w[nzchar(w)]

@@ -1,3 +1,27 @@
+# heatwave3 1.6.4
+
+## Heatwaves and cold-spells share their daily file
+
+* **`detect3()` and `detect_event3()` accept several `pctile` for one `name`**,
+  e.g. `detect3(file, name = "sst", pctile = c(90, 10),
+  coldSpells = c(FALSE, TRUE), daily = "also", ...)`. The percentiles share
+  one climatology file and one per-day file. In the per-day file,
+  temperature, seasonal climatology and intensity are computed and stored
+  once, and the other variables once for each percentile (`category_p90`,
+  `category_p10`, `event_p90`, etc.). Each percentile keeps its own event
+  table (`sst_p90_events.nc`, `sst_p10_events.nc`). The results are identical
+  to those of separate runs. Several `name`s still write separate files.
+* **`intensity` in per-day files is stored as packed 32-bit integers**, like
+  the event metrics since 1.6.0. Files are 20% (`slim = TRUE`: 40%) smaller,
+  and heatwave3 reads the exact rounded value, where it was stored in single
+  precision before. Other tools decode the `scale_factor`.
+* `detect3()` no longer reads back the climatology it has just written.
+
+For heatwaves and cold-spells with `daily = "also"` on 26,596 pixels x 30 years
+of daily data, all files together take 1.5 GB instead of 3.4 GB (0.6 instead of
+1.7 GB with `slim = TRUE`), and `detect3()` takes 14.5 s instead of 22 s (11.3
+instead of 14.5 s), compared with 1.6.3.
+
 # heatwave3 1.6.3
 
 ## Several analyses from one read of the data

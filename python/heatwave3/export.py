@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from . import _core
-from ._frames import clim_df, daily_df, event_df, subset_df
+from ._frames import base_var, clim_df, daily_df, event_df, subset_df
 from ._utils import choose, pair, to_datetime64, to_jd
 from ._zarr import is_url, is_zarr, write_zarr
 
@@ -333,11 +333,11 @@ def _print_stats(df: pd.DataFrame, product: str) -> None:
     def fmt(v):
         return " to ".join(f"{x:.4g}" for x in v)
 
-    def cats(x):
+    def cats(x, name="category"):
         x = pd.Series(x).dropna()
         if len(x):
             tb = x.value_counts().sort_index()
-            print("  category: " + "  ".join(f"{k}={v}" for k, v in tb.items()))
+            print(f"  {name}: " + "  ".join(f"{k}={v}" for k, v in tb.items()))
 
     if product == "climatology":
         vp = df.loc[np.isfinite(df["seas"]), ["lon", "lat"]].drop_duplicates()
@@ -358,9 +358,11 @@ def _print_stats(df: pd.DataFrame, product: str) -> None:
     else:
         if "t" in df:
             print(f"  dates: {df['t'].min():%Y-%m-%d} to {df['t'].max():%Y-%m-%d}")
-        if "event" in df:
-            print(f"  event-days: {int(df['event'].sum())}")
-        if "threshCriterion" in df:
-            print(f"  threshCriterion days: {int(df['threshCriterion'].sum())}")
-        if "category" in df:
-            cats(df["category"])
+        def of(base):
+            return [v for v in df.columns if base_var(v) == base]
+        for v in of("event"):
+            print(f"  {v.replace('event', 'event-days')}: {int(df[v].sum())}")
+        for v in of("threshCriterion"):
+            print(f"  {v} days: {int(df[v].sum())}")
+        for v in of("category"):
+            cats(df[v], v)

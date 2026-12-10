@@ -34,7 +34,9 @@ expect_same_as_daily <- function(res, daily) {
   # the internal reader returns the core's NaN for missing days; the array
   # function returns R's NA, as heatwave3's user-facing functions do
   daily$intensity[is.nan(daily$intensity)] <- NA_real_
-  expect_identical(res$intensity, daily$intensity)
+  # the array holds floats, the file the exact decimal values
+  expect_identical(is.na(res$intensity), is.na(daily$intensity))
+  expect_identical(round(res$intensity, 4), daily$intensity)
   expect_identical(res$category, daily$category)
 }
 

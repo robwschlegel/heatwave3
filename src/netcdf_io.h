@@ -50,6 +50,15 @@ struct ClimData {
     double pctile = NA_DOUBLE;  // of thresh; NaN when the file does not record it
 };
 
+// One data variable from read_subset_netcdf(). Floating-point variables fill
+// `dbl`; integer and byte-flag variables fill `intg` (is_double == false).
+struct SubsetVar {
+    std::string name;
+    bool is_double = true;
+    std::vector<double> dbl;
+    std::vector<int> intg;
+};
+
 // Per-day, per-pixel output (protoEvent / daily). Variable vectors are filled
 // only when present in the file; absent ones are left empty. All data vectors
 // are [nlon * nlat * ndepth * ntime] in pixel-major ([lon][lat][depth][time])
@@ -74,15 +83,8 @@ struct DailyData {
     std::vector<signed char> event;
     std::vector<signed char> category;
     std::vector<int> event_no;
-};
-
-// One data variable from read_subset_netcdf(). Floating-point variables fill
-// `dbl`; integer and byte-flag variables fill `intg` (is_double == false).
-struct SubsetVar {
-    std::string name;
-    bool is_double = true;
-    std::vector<double> dbl;
-    std::vector<int> intg;
+    // With several analyses: "category_p90", "event_p90", ..., in file order
+    std::vector<SubsetVar> per_analysis;
 };
 
 // Result of read_subset_netcdf(): the subset coordinates plus the requested
@@ -202,37 +204,63 @@ std::vector<ClimThreshold> clim_thresholds(const std::string& clim_file);
 
 EventData read_event_netcdf(const std::string& event_file);
 
-// Write a per-day, per-pixel NetCDF ([lon, lat, time], or [lon, lat, depth,
-// time] when ndepth > 1). temp and the daily buffers are
-// [nlon*nlat*ndepth*ntime] pixel-major; any null buffer pointer omits that
-// variable (this selects the protoEvent vs per-day variable sets). ndepth/
-// depth follow the same convention as write_clim_netcdf(): pass ndepth <= 1
-// (depth may be empty) for an ordinary 3D file (unchanged schema).
-void write_daily_netcdf(const std::string& file_out,
-                        const std::vector<double>& lon,
-                        const std::vector<double>& lat,
-                        int nlon, int nlat, int ntime,
-                        const std::vector<int>& time_days,
-                        const double* temp,
-                        const float* seas,
-                        const float* thresh,
-                        const signed char* threshCriterion,
-                        const signed char* durationCriterion,
-                        const signed char* event,
-                        const int* event_no,
-                        const float* intensity,
-                        const signed char* category,
-                        const std::string& product,
-                        const std::string& source_file,
-                        const std::string& clim_file,
-                        int minDuration,
-                        int maxGap,
-                        bool coldSpells,
-                        bool southHemisphere,
-                        const std::string& temp_units,
-                        int ndepth = 1,
-                        const std::vector<double>& depth = {},
-                        const WriteOpts& wo = WriteOpts());
+// The data of one analysis in a per-day file. Every array is
+// [nlon*nlat*ndepth*ntime] pixel-major; null omits the variable (this selects
+// the protoEvent vs per-day variable sets).
+struct DailyArrays {
+    // Shared by every analysis of the file
+    const double* temp = nullptr;
+    const float* seas = nullptr;
+    const void* intensity = nullptr;   // int32 if intensity_decimals >= 0, else float
+    int intensity_decimals = -1;       // see pack_floats()
+    // Of one analysis
+    const float* thresh = nullptr;
+    const signed char* threshCriterion = nullptr;
+    const signed char* durationCriterion = nullptr;
+    const signed char* event = nullptr;
+    const int* event_no = nullptr;
+    const signed char* category = nullptr;
+};
+
+// Converts n floats, in place, to the int32 that hold them exactly with the
+// fewest decimals (0 to 9; NC_FILL_INT for NaN). Returns the number of
+// decimals, or -1, leaving x unchanged, when none does.
+int pack_floats(float* x, size_t n, int n_threads);
+
+// Creates a per-day, per-pixel NetCDF ([lon, lat, time], or [lon, lat, depth,
+// time] when ndepth > 1) with the variables present in `a` and the
+// coordinates, but no data: see write_daily_data(). With several analyses
+// (one element of pctile and coldSpells each), each has its own thresh,
+// criteria, event, event_no and category, named "category_p90" etc. and with
+// their percentile and direction as attributes. ndepth/depth follow the same
+// convention as write_clim_netcdf().
+void create_daily_netcdf(const std::string& file_out,
+                         const std::vector<double>& lon,
+                         const std::vector<double>& lat,
+                         int nlon, int nlat, int ntime,
+                         const std::vector<int>& time_days,
+                         const DailyArrays& a,
+                         const std::vector<double>& pctile,
+                         const std::vector<bool>& coldSpells,
+                         const std::string& product,
+                         const std::string& source_file,
+                         const std::string& clim_file,
+                         int minDuration,
+                         int maxGap,
+                         bool southHemisphere,
+                         const std::string& temp_units,
+                         int ndepth,
+                         const std::vector<double>& depth,
+                         const WriteOpts& wo);
+
+// Stores the arrays of `a` in a file from create_daily_netcdf(): those of the
+// analysis with the given variable-name suffix ("" when it is the only one,
+// else pctile_suffix()), and the shared ones if `shared`.
+void write_daily_data(const std::string& file, const DailyArrays& a,
+                      const std::string& suffix, bool shared, const WriteOpts& wo);
+
+// "_p90": ends the name of a variable that belongs to one of several percentiles
+std::string pctile_suffix(double pctile);
 
 DailyData read_daily_netcdf(const std::string& daily_file);
 

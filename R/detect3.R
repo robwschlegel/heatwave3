@@ -9,10 +9,9 @@
 #' @param name Output base name (a path stem) shared by both stages. Produces
 #'   \code{paste0(name, "_clim.nc")} and \code{paste0(name, "_events.nc")} (plus
 #'   the per-day products; see \code{daily} and \code{protoEvent}). The
-#'   directory must exist. A vector of names runs several analyses from the one
-#'   read, with one \code{pctile} for each, e.g.
-#'   \code{name = c("mhw", "mcs"), pctile = c(90, 10),
-#'   coldSpells = c(FALSE, TRUE)}; each gets its own climatology file.
+#'   directory must exist. A vector of names, with one \code{pctile} for each,
+#'   runs several analyses from the one read and writes separate files for each.
+#'   To share files between percentiles, give one name; see \code{pctile}.
 #' @param climatologyPeriod Character vector of length 2 with start and end
 #'   dates of the baseline period, for example \code{c("1991-01-01", "2020-12-31")}.
 #' @param var_name Name of the SST variable. If \code{NULL}, auto-detected.
@@ -32,7 +31,11 @@
 #' @param maxPadLength Max consecutive NAs to interpolate. Default \code{FALSE}.
 #' @param windowHalfWidth Half-width of climatology window. Default \code{5}.
 #' @param pctile Percentile for threshold. Default \code{90} (heatwaves);
-#'   use \code{10} for cold-spells. A vector with several \code{name}s.
+#'   use \code{10} for cold-spells. A vector runs several analyses from the one
+#'   read, e.g. \code{pctile = c(90, 10), coldSpells = c(FALSE, TRUE)}. With one
+#'   \code{name} they share one climatology file and one per-day file, in which
+#'   the values common to all are stored once; see \emph{Several analyses} in
+#'   \code{\link{detect_event3}}.
 #' @param smoothPercentile Apply rolling mean smoothing? Default \code{TRUE}.
 #' @param smoothPercentileWidth Smoothing window width. Default \code{31}.
 #' @param detrend Logical. Remove a linear trend before climatology calculation?
@@ -49,7 +52,7 @@
 #' @param threshClim2_var_name Name of the \code{threshClim2} variable. If
 #'   \code{NULL}, it is auto-detected.
 #' @param coldSpells Detect cold-spells? Default \code{FALSE}. May be a vector, one
-#'   for each \code{name}.
+#'   for each \code{pctile}.
 #' @param category Logical. Compute Hobday et al. (2018) severity categories
 #'   inline? Default \code{FALSE}.
 #' @param hemisphere Character. \code{"south"} (default) or \code{"north"}.
@@ -80,7 +83,9 @@
 #' @return Invisibly returns a named character vector of the NetCDF files
 #'   written (\code{clim} plus a subset of \code{events}, \code{daily},
 #'   \code{protoevents}), or a list of these, one for each \code{name}, when
-#'   there are several. Use \code{\link{hw3_export}} to read or export any of
+#'   there are several. With several \code{pctile}s for one \code{name}, the
+#'   event tables are named \code{events_p90}, \code{events_p10}, etc. Use
+#'   \code{\link{hw3_export}} to read or export any of
 #'   them.
 #'
 #' @export
@@ -144,7 +149,7 @@ detect3 <- function(file_in, name,
          "they are mutually exclusive.", call. = FALSE)
   }
   hemisphere <- match.arg(hemisphere, c("south", "north"))
-  if (length(pctile) != length(name))
+  if (!length(name) %in% c(1L, length(pctile)))
     stop("detect3() needs one 'pctile' for each 'name'.", call. = FALSE)
   an <- .hw3_analyses(name, .hw3_clim_path(name), pctile, coldSpells, daily, protoEvent)
 
@@ -203,8 +208,8 @@ detect3 <- function(file_in, name,
     skip_bad_files = skip_bad_files
   )
 
-  written <- Map(function(clim, w) c(clim = clim, w), an$clim_file, .hw3_written(an),
-                 USE.NAMES = FALSE)
+  written <- Map(function(clim, w) c(clim = clim, w), unique(an$clim_file),
+                 .hw3_written(an), USE.NAMES = FALSE)
   for (f in unlist(written)) .hw3_console_summary(f, quiet = quiet)
   invisible(if (length(written) == 1) written[[1]] else written)
 }

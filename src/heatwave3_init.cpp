@@ -141,7 +141,7 @@ void hw3_init_fork_safety() {
 Rcpp::List hw3_version() {
     return Rcpp::List::create(
         Rcpp::Named("package") = "heatwave3",
-        Rcpp::Named("version") = "1.6.3",
+        Rcpp::Named("version") = "1.6.4",
         Rcpp::Named("cpp_standard") = "C++17"
     );
 }
@@ -433,6 +433,14 @@ Rcpp::List hw3_read_daily_nc(std::string daily_file) {
         for (size_t i = 0; i < v.size(); ++i) out[i] = v[i];
         return out;
     };
+    Rcpp::List per_analysis;
+    for (const auto& v : dd.per_analysis) {
+        if (v.is_double) {
+            per_analysis[v.name] = v.dbl;
+        } else {
+            per_analysis[v.name] = v.intg;
+        }
+    }
     return Rcpp::List::create(
         Rcpp::Named("lon") = dd.lon,
         Rcpp::Named("lat") = dd.lat,
@@ -450,7 +458,8 @@ Rcpp::List hw3_read_daily_nc(std::string daily_file) {
         Rcpp::Named("durationCriterion") = schar_to_int(dd.durationCriterion),
         Rcpp::Named("event") = schar_to_int(dd.event),
         Rcpp::Named("category") = schar_to_int(dd.category),
-        Rcpp::Named("event_no") = dd.event_no
+        Rcpp::Named("event_no") = dd.event_no,
+        Rcpp::Named("per_analysis") = per_analysis
     );
 }
 

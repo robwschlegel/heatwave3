@@ -467,8 +467,8 @@ def test_percentiles_of_one_name_share_files(clims, tmp_path, kw):
     v = [c for c in shared if c.endswith("_p10")]
     sub = hw3.hw3_export(out[gridded], vars=v)
     pd.testing.assert_frame_equal(sub[v], shared[v])
-    hw3.hw3_export(out[gridded], tmp_path / "d.parquet", chunk_size=20000)
-    pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / "d.parquet"), shared,
+    hw3.hw3_export(out[gridded], tmp_path / "d.csv", chunk_size=20000)
+    pd.testing.assert_frame_equal(pd.read_csv(tmp_path / "d.csv", parse_dates=["t"]), shared,
                                   check_dtype=False)
 
 

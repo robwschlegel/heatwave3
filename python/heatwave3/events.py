@@ -231,6 +231,9 @@ def detect3(file_in, name, climatologyPeriod, var_name=None, lon_range=None,
         Paths written: ``"clim"`` plus those returned by :func:`detect_event3`.
     """
     daily = choose(daily, ("none", "also", "only"), "daily")
+    if not isinstance(name, (str, os.PathLike)) or np.ndim(pctile) != 0:
+        raise ValueError("detect3() takes one 'name' and one 'pctile'. For several "
+                         "percentiles, use ts2clm3() then detect_event3().")
     if slim and daily == "none":
         raise ValueError("'slim' applies to the per-day file: set daily = \"also\" or \"only\".")
     if depth is not None and depth_range is not None:

@@ -9,7 +9,8 @@
 #'   NetCDF files (matched by \code{.nc} or \code{.nc4} extension).
 #' @param name Output base name (a path stem). The climatology is written to
 #'   \code{paste0(name, "_clim.nc")}, so \code{name = "results/cape_coast"}
-#'   produces \code{results/cape_coast_clim.nc}. The directory must exist.
+#'   produces \code{results/cape_coast_clim.nc}. The directory must exist. For
+#'   several percentiles at once, a vector with one name per \code{pctile}.
 #' @param climatologyPeriod A character vector of length 2 specifying the start and
 #'   end dates of the baseline period, for example \code{c("1982-01-01", "2011-12-31")}.
 #' @param lon_range Optional numeric vector of length 2: \code{c(min_lon, max_lon)}.
@@ -38,7 +39,10 @@
 #'   Default \code{FALSE} (no interpolation). Set to an integer to enable.
 #' @param windowHalfWidth Half-width of the sliding window for climatology
 #'   calculation. Default \code{5} (11-day window).
-#' @param pctile Percentile for the threshold climatology. Default \code{90}.
+#' @param pctile Percentile for the threshold climatology. Default \code{90}. May
+#'   be a vector, e.g. \code{c(90, 10)} for heatwaves and cold-spells, with one
+#'   \code{name} for each: the data are then read, and the seasonal climatology
+#'   computed, only once, so several percentiles take about as long as one.
 #' @param smoothPercentile Logical. Apply rolling mean smoothing to the climatology?
 #'   Default \code{TRUE}.
 #' @param smoothPercentileWidth Width of the rolling mean window for smoothing.
@@ -67,7 +71,7 @@
 #'   are still shown. Default \code{FALSE}.
 #'
 #' @return Invisibly returns the path to the climatology NetCDF
-#'   (\code{paste0(name, "_clim.nc")}). Use \code{\link{hw3_export}} to read it
+#'   (\code{paste0(name, "_clim.nc")}), or the paths when \code{name} is a vector. Use \code{\link{hw3_export}} to read it
 #'   into a \code{data.frame} or export it to CSV/RDS/Parquet.
 #'
 #' @export
@@ -79,6 +83,12 @@
 #' ts2clm3(file_in = sst_file,
 #'         name = file.path(tempdir(), "cape_coast"),
 #'         climatologyPeriod = c("1982-01-01", "2011-12-31"))
+#'
+#' # Heatwave and cold-spell climatologies, reading the data once
+#' ts2clm3(file_in = sst_file,
+#'         name = file.path(tempdir(), c("cape_coast_p90", "cape_coast_p10")),
+#'         climatologyPeriod = c("1982-01-01", "2011-12-31"),
+#'         pctile = c(90, 10))
 #' }
 ts2clm3 <- function(file_in, name,
                     climatologyPeriod,
@@ -111,10 +121,17 @@ ts2clm3 <- function(file_in, name,
     stop("depth_range must be a numeric vector of length 2: c(min_depth, max_depth).",
          call. = FALSE)
 
+  if (length(name) == 0 || length(name) != length(pctile))
+    stop("'name' and 'pctile' must have the same length: one output name for each ",
+         "percentile.", call. = FALSE)
+  if (anyDuplicated(name))
+    stop("Each percentile needs its own 'name'.", call. = FALSE)
+
   file_out <- .hw3_clim_path(name)
   out_dir <- dirname(file_out)
-  if (!dir.exists(out_dir))
-    stop("Output directory does not exist: ", out_dir, call. = FALSE)
+  if (!all(dir.exists(out_dir)))
+    stop("Output directory does not exist: ",
+         paste(unique(out_dir[!dir.exists(out_dir)]), collapse = ", "), call. = FALSE)
 
   pad <- if (is.numeric(maxPadLength)) as.integer(maxPadLength) else 0L
   rnd <- if (is.numeric(roundClm)) as.integer(roundClm) else 0L
@@ -187,6 +204,6 @@ ts2clm3 <- function(file_in, name,
     )
   }
 
-  .hw3_console_summary(file_out, quiet = quiet)
+  for (f in file_out) .hw3_console_summary(f, quiet = quiet)
   invisible(file_out)
 }

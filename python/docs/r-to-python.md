@@ -12,7 +12,7 @@ the original Python `marineHeatWaves` code.
 | R | Python | Python returns |
 |---|---|---|
 | `detect3()` | {func}`~heatwave3.detect3` | dict of the paths written |
-| `ts2clm3()` | {func}`~heatwave3.ts2clm3` | path of the climatology file |
+| `ts2clm3()` | {func}`~heatwave3.ts2clm3` | path of the climatology file (a list for several percentiles) |
 | `detect_event3()` | {func}`~heatwave3.detect_event3` | dict of the paths written |
 | `exceedance3()` | {func}`~heatwave3.exceedance3` | path of the events file |
 | `detect_event_array3()` | {func}`~heatwave3.detect_event_array3` | NumPy array, or tuple of arrays |

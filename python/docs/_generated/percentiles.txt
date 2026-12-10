@@ -1,0 +1,3 @@
+             events  mean duration (days)  mean intensity (°C)
+heatwaves       609                  8.52                 2.24
+cold-spells     627                  7.79                -2.63

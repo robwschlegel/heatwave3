@@ -114,10 +114,13 @@ PixelClimResult pixel_clim(const std::vector<double>& temp,
 
 // Shared helper: compute and write climatology from a pre-loaded GridData
 static void compute_and_write_clim(GridData& gd,
-                                   const std::string& file_out,
+                                   const std::vector<std::string>& files_out,
                                    const std::string& source_label,
                                    const std::string& cp0, const std::string& cp1,
                                    const ClimParams& p) {
+    if (files_out.empty() || files_out.size() != p.pctile.size()) {
+        throw std::runtime_error("One output file is needed for each percentile.");
+    }
     WriteOpts wo = write_opts(p.compression, p.n_threads);
     int clim_start_jd = parse_date_to_jd(cp0);
     int clim_end_jd = parse_date_to_jd(cp1);
@@ -129,7 +132,9 @@ static void compute_and_write_clim(GridData& gd,
     // Allocate output
     size_t grid_size = static_cast<size_t>(npixels) * 366;
     std::vector<double> seas(grid_size);
-    std::vector<double> thresh(grid_size);
+    std::vector<std::vector<double>> thresh(p.pctile.size(), std::vector<double>(grid_size));
+    std::vector<double*> thresh_ptr;
+    for (auto& th : thresh) thresh_ptr.push_back(th.data());
     std::vector<double> var_clim;
     if (p.compute_var) var_clim.resize(grid_size);
 
@@ -143,7 +148,7 @@ static void compute_and_write_clim(GridData& gd,
         p.windowHalfWidth, p.pctile,
         p.smoothPercentile, p.smoothPercentileWidth,
         p.compute_var, p.maxPadLength, p.detrend, p.n_threads,
-        seas.data(), thresh.data(),
+        seas.data(), thresh_ptr,
         p.compute_var ? var_clim.data() : nullptr
     );
 
@@ -151,25 +156,27 @@ static void compute_and_write_clim(GridData& gd,
     if (p.roundClm > 0) {
         for (size_t i = 0; i < grid_size; ++i) {
             seas[i] = r_round(seas[i], p.roundClm);
-            thresh[i] = r_round(thresh[i], p.roundClm);
+            for (auto& th : thresh) th[i] = r_round(th[i], p.roundClm);
             if (p.compute_var) var_clim[i] = r_round(var_clim[i], p.roundClm);
         }
     }
 
-    out() << "Writing climatology to " << file_out << "..." << std::endl;
+    for (size_t k = 0; k < files_out.size(); ++k) {
+        out() << "Writing climatology to " << files_out[k] << "..." << std::endl;
 
-    write_clim_netcdf(
-        file_out, gd.lon, gd.lat, gd.nlon, gd.nlat,
-        seas, thresh, var_clim, p.compute_var,
-        source_label, cp0, cp1,
-        p.pctile, p.windowHalfWidth, p.smoothPercentileWidth,
-        gd.temp_units, gd.ndepth, gd.depth, wo
-    );
+        write_clim_netcdf(
+            files_out[k], gd.lon, gd.lat, gd.nlon, gd.nlat,
+            seas, thresh[k], var_clim, p.compute_var,
+            source_label, cp0, cp1,
+            p.pctile[k], p.windowHalfWidth, p.smoothPercentileWidth,
+            gd.temp_units, gd.ndepth, gd.depth, wo
+        );
+    }
 
     out() << "Done." << std::endl;
 }
 
-void compute_clim(const std::string& file_in, const std::string& file_out,
+void compute_clim(const std::string& file_in, const std::vector<std::string>& files_out,
                   std::string var_name,
                   const std::string& clim_start, const std::string& clim_end,
                   const SubsetSpec& ss, const ClimParams& p) {
@@ -178,11 +185,11 @@ void compute_clim(const std::string& file_in, const std::string& file_out,
     out() << "Reading SST data from " << file_in << "..." << std::endl;
     GridData gd = read_sst_netcdf(file_in, var_name, ss);
 
-    compute_and_write_clim(gd, file_out, file_in, clim_start, clim_end, p);
+    compute_and_write_clim(gd, files_out, file_in, clim_start, clim_end, p);
 }
 
 void compute_clim_multi(const std::vector<std::string>& files,
-                        const std::string& file_out, std::string var_name,
+                        const std::vector<std::string>& files_out, std::string var_name,
                         const std::string& clim_start, const std::string& clim_end,
                         const SubsetSpec& ss, const ClimParams& p,
                         bool skip_bad_files) {
@@ -193,7 +200,7 @@ void compute_clim_multi(const std::vector<std::string>& files,
     GridData gd = read_sst_multi_netcdf(files, var_name, ss, skip_bad_files);
 
     std::string source_label = std::to_string(files.size()) + " daily files";
-    compute_and_write_clim(gd, file_out, source_label, clim_start, clim_end, p);
+    compute_and_write_clim(gd, files_out, source_label, clim_start, clim_end, p);
 }
 
 void write_const_clim(const std::string& file_in, const std::string& clim_file,

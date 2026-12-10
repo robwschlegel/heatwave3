@@ -143,7 +143,7 @@ PixelClimResult compute_pixel_climatology(
     int clim_start_jd,
     int clim_end_jd,
     int windowHalfWidth,
-    double pctile,
+    const std::vector<double>& pctiles,
     bool smoothPercentile,
     int smoothPercentileWidth,
     bool compute_var,
@@ -152,9 +152,10 @@ PixelClimResult compute_pixel_climatology(
 
     PixelClimResult result;
     result.valid = false;
+    const size_t npct = pctiles.size();
+    result.thresh.assign(npct * 366, NA_DOUBLE);
     for (int i = 0; i < 366; ++i) {
         result.seas[i] = NA_DOUBLE;
-        result.thresh[i] = NA_DOUBLE;
         result.var[i] = NA_DOUBLE;
     }
 
@@ -291,7 +292,6 @@ PixelClimResult compute_pixel_climatology(
     }
 
     // Step 7: Compute climatology using sliding window
-    double p = pctile / 100.0;
     int window_rows = 2 * windowHalfWidth + 1;
     int max_window_elements = window_rows * n_years;
     std::vector<double> window_vals(max_window_elements);
@@ -320,8 +320,11 @@ PixelClimResult compute_pixel_climatology(
         for (int i = 0; i < n_finite; ++i) sum += window_vals[i];
         result.seas[doy] = sum / n_finite;
 
-        // Threshold (percentile)
-        result.thresh[doy] = quantile_type7(window_vals.data(), n_finite, p);
+        // Thresholds (percentiles)
+        for (size_t k = 0; k < npct; ++k) {
+            result.thresh[k * 366 + doy] =
+                quantile_type7(window_vals.data(), n_finite, pctiles[k] / 100.0);
+        }
 
         // Variance (optional)
         if (compute_var) {
@@ -339,7 +342,9 @@ PixelClimResult compute_pixel_climatology(
     // Step 8: Smooth with rolling mean (circular padding)
     if (smoothPercentile) {
         smooth_circular(result.seas, 366, smoothPercentileWidth);
-        smooth_circular(result.thresh, 366, smoothPercentileWidth);
+        for (size_t k = 0; k < npct; ++k) {
+            smooth_circular(&result.thresh[k * 366], 366, smoothPercentileWidth);
+        }
         if (compute_var) {
             smooth_circular(result.var, 366, smoothPercentileWidth);
         }
@@ -366,7 +371,7 @@ void compute_climatology_grid(
     int clim_start_jd,
     int clim_end_jd,
     int windowHalfWidth,
-    double pctile,
+    const std::vector<double>& pctiles,
     bool smoothPercentile,
     int smoothPercentileWidth,
     bool compute_var,
@@ -374,14 +379,14 @@ void compute_climatology_grid(
     bool detrend,
     int n_threads,
     double* seas_out,
-    double* thresh_out,
+    const std::vector<double*>& thresh_out,
     double* var_out) {
 
     // Initialize output to NA
     size_t grid_size = static_cast<size_t>(npixels) * 366;
     for (size_t i = 0; i < grid_size; ++i) {
         seas_out[i] = NA_DOUBLE;
-        thresh_out[i] = NA_DOUBLE;
+        for (double* th : thresh_out) th[i] = NA_DOUBLE;
         if (var_out) var_out[i] = NA_DOUBLE;
     }
 
@@ -407,7 +412,7 @@ void compute_climatology_grid(
         PixelClimResult cr = compute_pixel_climatology(
             pixel_temp, time_jd, ntime,
             clim_start_jd, clim_end_jd,
-            windowHalfWidth, pctile,
+            windowHalfWidth, pctiles,
             smoothPercentile, smoothPercentileWidth,
             compute_var, maxPadLength, detrend
         );
@@ -415,7 +420,9 @@ void compute_climatology_grid(
         if (cr.valid) {
             size_t offset = static_cast<size_t>(px) * 366;
             std::memcpy(seas_out + offset, cr.seas, 366 * sizeof(double));
-            std::memcpy(thresh_out + offset, cr.thresh, 366 * sizeof(double));
+            for (size_t k = 0; k < thresh_out.size(); ++k) {
+                std::memcpy(thresh_out[k] + offset, &cr.thresh[k * 366], 366 * sizeof(double));
+            }
             if (var_out && compute_var) {
                 std::memcpy(var_out + offset, cr.var, 366 * sizeof(double));
             }

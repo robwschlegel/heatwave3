@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 
+import numpy as np
+
 from . import _core
 from ._utils import (check_out_dir, clim_path, compression_level, date_strings, int_or_zero, nthreads, pair,
                      quiet_core, resolve_input)
@@ -32,9 +34,10 @@ def ts2clm3(file_in, name, climatologyPeriod, lon_range=None, lat_range=None,
         store only the requested region is read, into a temporary NetCDF
         next to the output in the store's own packing; depth levels are
         ordered from the surface down, so ``depth=0`` is the surface.
-    name : str or path-like
+    name : str, path-like, or list of these
         Output path stem; the climatology is written to ``<name>_clim.nc``.
-        The directory must exist.
+        The directory must exist. For several percentiles at once, a list
+        with one name per ``pctile``.
     climatologyPeriod : (start, end) dates
         Base period, e.g. ``("1982-01-01", "2011-12-31")``.
     lon_range, lat_range : (min, max), optional
@@ -52,8 +55,11 @@ def ts2clm3(file_in, name, climatologyPeriod, lon_range=None, lat_range=None,
         Maximum run of missing days to interpolate; ``False`` means 0.
     windowHalfWidth : int
         Half-width (days) of the window pooled around each day-of-year.
-    pctile : float
-        Threshold percentile (90 for heatwaves, 10 for cold-spells).
+    pctile : float or list of float
+        Threshold percentile (90 for heatwaves, 10 for cold-spells). May be
+        a list, e.g. ``[90, 10]``, with one ``name`` for each: the data are
+        then read, and the seasonal climatology computed, only once, so
+        several percentiles take about as long as one.
     smoothPercentile : bool
         Smooth seas and thresh with a circular moving average?
     smoothPercentileWidth : int
@@ -91,8 +97,8 @@ def ts2clm3(file_in, name, climatologyPeriod, lon_range=None, lat_range=None,
 
     Returns
     -------
-    str
-        Path of the written climatology file.
+    str or list of str
+        Path of the written climatology file; a list when ``name`` is one.
     """
     if climatologyPeriod is None or len(climatologyPeriod) != 2:
         raise ValueError("climatologyPeriod must be a character vector of length 2.")
@@ -100,18 +106,26 @@ def ts2clm3(file_in, name, climatologyPeriod, lon_range=None, lat_range=None,
         raise ValueError("Specify only one of 'depth' or 'depth_range', not both.")
     depth_range = pair(depth_range, "depth_range")
 
-    file_out = clim_path(name)
-    check_out_dir(file_out)
+    single = isinstance(name, (str, os.PathLike))
+    files_out = [clim_path(n) for n in ([name] if single else name)]
+    pctiles = [float(p) for p in np.atleast_1d(pctile)]
+    if not files_out or len(files_out) != len(pctiles):
+        raise ValueError("'name' and 'pctile' must have the same length: one output name "
+                         "for each percentile.")
+    if len(set(files_out)) != len(files_out):
+        raise ValueError("Each percentile needs its own 'name'.")
+    for f in files_out:
+        check_out_dir(f)
     check_zarr_out(zarr_out)
     lon_range, lat_range = pair(lon_range, "lon_range"), pair(lat_range, "lat_range")
     time_range = None if time_range is None else date_strings(time_range)
 
     source = file_in
-    with nc_input(file_in, os.path.dirname(os.path.abspath(file_out)), var_name, lon_range,
+    with nc_input(file_in, os.path.dirname(os.path.abspath(files_out[0])), var_name, lon_range,
                   lat_range, time_range, depth, depth_range, quiet) as (file_in, var_name, depth):
         files, multi = resolve_input(file_in)
         common = dict(
-            file_out=file_out,
+            file_out=files_out,
             var_name="" if var_name is None else var_name,
             climatologyPeriod=date_strings(climatologyPeriod),
             lon_range=lon_range,
@@ -120,7 +134,7 @@ def ts2clm3(file_in, name, climatologyPeriod, lon_range=None, lat_range=None,
             depth_range=depth_range,
             maxPadLength=int_or_zero(maxPadLength),
             windowHalfWidth=int(windowHalfWidth),
-            pctile=float(pctile),
+            pctile=pctiles,
             smoothPercentile=bool(smoothPercentile),
             smoothPercentileWidth=int(smoothPercentileWidth),
             compute_var=bool(var),
@@ -135,8 +149,9 @@ def ts2clm3(file_in, name, climatologyPeriod, lon_range=None, lat_range=None,
                                              **common)
             else:
                 _core.hw3_compute_clim(files[0], time_range=time_range, **common)
-    set_source([file_out], source)
-    zarr_copies([file_out], zarr_out, quiet)
+    set_source(files_out, source)
+    zarr_copies(files_out, zarr_out, quiet)
 
-    console_summary(file_out, quiet=quiet)
-    return file_out
+    for f in files_out:
+        console_summary(f, quiet=quiet)
+    return files_out[0] if single else files_out

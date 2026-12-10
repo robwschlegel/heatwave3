@@ -61,7 +61,7 @@ static Rcpp::List grid_list(const hw3::GridData& gd) {
 }
 
 static hw3::ClimParams clim_params(int maxPadLength, int windowHalfWidth,
-                                   double pctile, bool smoothPercentile,
+                                   std::vector<double> pctile, bool smoothPercentile,
                                    int smoothPercentileWidth, bool compute_var,
                                    int roundClm, int n_threads, bool detrend) {
     hw3::ClimParams p;
@@ -117,7 +117,7 @@ void hw3_init_fork_safety() {
 Rcpp::List hw3_version() {
     return Rcpp::List::create(
         Rcpp::Named("package") = "heatwave3",
-        Rcpp::Named("version") = "1.6.1",
+        Rcpp::Named("version") = "1.6.2",
         Rcpp::Named("cpp_standard") = "C++17"
     );
 }
@@ -170,7 +170,7 @@ Rcpp::List hw3_pixel_clim(Rcpp::NumericVector temp,
         jd[i] = time_jd[i];
     }
 
-    hw3::ClimParams p = clim_params(maxPadLength, windowHalfWidth, pctile,
+    hw3::ClimParams p = clim_params(maxPadLength, windowHalfWidth, {pctile},
                                     smoothPercentile, smoothPercentileWidth,
                                     false, 0, 1, detrend);
     hw3::PixelClimResult cr = hw3::pixel_clim(t, jd, clim_start, clim_end, p);
@@ -188,10 +188,10 @@ Rcpp::List hw3_pixel_clim(Rcpp::NumericVector temp,
     );
 }
 
-// Single-file climatology entry point
+// Single-file climatology entry point: one file_out per pctile
 // [[Rcpp::export]]
 void hw3_compute_clim(std::string file_in,
-                      std::string file_out,
+                      Rcpp::CharacterVector file_out,
                       std::string var_name,
                       Rcpp::CharacterVector climatologyPeriod,
                       Rcpp::Nullable<Rcpp::NumericVector> lon_range = R_NilValue,
@@ -200,7 +200,7 @@ void hw3_compute_clim(std::string file_in,
                       int depth = -1,
                       int maxPadLength = 0,
                       int windowHalfWidth = 5,
-                      double pctile = 90,
+                      Rcpp::NumericVector pctile = Rcpp::NumericVector::create(90),
                       bool smoothPercentile = true,
                       int smoothPercentileWidth = 31,
                       bool compute_var = false,
@@ -211,19 +211,19 @@ void hw3_compute_clim(std::string file_in,
                       int compression = 1) {
     hw3::SubsetSpec ss = hw3::make_subset(opt_dbl(lon_range), opt_dbl(lat_range),
                                           opt_str(time_range), depth, opt_dbl(depth_range));
-    hw3::ClimParams p = clim_params(maxPadLength, windowHalfWidth, pctile,
+    hw3::ClimParams p = clim_params(maxPadLength, windowHalfWidth, Rcpp::as<std::vector<double>>(pctile),
                                     smoothPercentile, smoothPercentileWidth,
                                     compute_var, roundClm, n_threads, detrend);
     p.compression = compression;
-    hw3::compute_clim(file_in, file_out, var_name,
+    hw3::compute_clim(file_in, Rcpp::as<std::vector<std::string>>(file_out), var_name,
                       Rcpp::as<std::string>(climatologyPeriod[0]),
                       Rcpp::as<std::string>(climatologyPeriod[1]), ss, p);
 }
 
-// Multi-file climatology entry point
+// Multi-file climatology entry point: one file_out per pctile
 // [[Rcpp::export]]
 void hw3_compute_clim_multi(Rcpp::CharacterVector files,
-                            std::string file_out,
+                            Rcpp::CharacterVector file_out,
                             std::string var_name,
                             Rcpp::CharacterVector climatologyPeriod,
                             Rcpp::Nullable<Rcpp::NumericVector> lon_range = R_NilValue,
@@ -231,7 +231,7 @@ void hw3_compute_clim_multi(Rcpp::CharacterVector files,
                             int depth = -1,
                             int maxPadLength = 0,
                             int windowHalfWidth = 5,
-                            double pctile = 90,
+                            Rcpp::NumericVector pctile = Rcpp::NumericVector::create(90),
                             bool smoothPercentile = true,
                             int smoothPercentileWidth = 31,
                             bool compute_var = false,
@@ -243,11 +243,12 @@ void hw3_compute_clim_multi(Rcpp::CharacterVector files,
                             int compression = 1) {
     hw3::SubsetSpec ss = hw3::make_subset(opt_dbl(lon_range), opt_dbl(lat_range),
                                           {}, depth, opt_dbl(depth_range));
-    hw3::ClimParams p = clim_params(maxPadLength, windowHalfWidth, pctile,
+    hw3::ClimParams p = clim_params(maxPadLength, windowHalfWidth, Rcpp::as<std::vector<double>>(pctile),
                                     smoothPercentile, smoothPercentileWidth,
                                     compute_var, roundClm, n_threads, detrend);
     p.compression = compression;
-    hw3::compute_clim_multi(Rcpp::as<std::vector<std::string>>(files), file_out, var_name,
+    hw3::compute_clim_multi(Rcpp::as<std::vector<std::string>>(files),
+                            Rcpp::as<std::vector<std::string>>(file_out), var_name,
                             Rcpp::as<std::string>(climatologyPeriod[0]),
                             Rcpp::as<std::string>(climatologyPeriod[1]),
                             ss, p, skip_bad_files);

@@ -1,8 +1,8 @@
-"""Regenerate the figures and printed outputs used by getting-started.md.
+"""Regenerate the figures and printed outputs used by getting-started.md and
+multiple-percentiles.md.
 
-Runs the Getting Started examples on the test data bundled with the
-repository and writes the results to python/docs/_generated/, which the page
-includes. Run from anywhere after installing heatwave3[plot]:
+Runs their examples on the test data bundled with the repository and writes the
+results to python/docs/_generated/, which the pages include. Run from anywhere after installing heatwave3[plot]:
 
     python python/docs/generate_examples.py
 """
@@ -66,5 +66,19 @@ for _, ev in blobs["event"].iterrows():
 ax.set(ylabel="Area (km²)", title="Daily area of the top 3 blobs")
 ax.legend(title="rank")
 save_fig(ax, "blob_area")
+
+# multiple-percentiles.md
+stems = [os.path.join(os.path.dirname(stem), f"demo_{p}") for p in ("p90", "p10")]
+hw3.ts2clm3(sst_file, stems, ("1982-01-01", "2011-12-31"), pctile=[90, 10], quiet=True)
+mhw = hw3.detect_event3(sst_file, stems[0], quiet=True)
+mcs = hw3.detect_event3(sst_file, stems[1], coldSpells=True, quiet=True)
+heatwaves = hw3.hw3_export(mhw["events"])
+coldspells = hw3.hw3_export(mcs["events"])
+save_text("percentiles", pd.DataFrame({
+    "events": [len(heatwaves), len(coldspells)],
+    "mean duration (days)": [heatwaves["duration"].mean(), coldspells["duration"].mean()],
+    "mean intensity (°C)": [heatwaves["intensity_mean"].mean(),
+                            coldspells["intensity_mean"].mean()],
+}, index=["heatwaves", "cold-spells"]).round(2))
 
 print(f"Wrote {len(list(OUT.iterdir()))} files to {OUT}")

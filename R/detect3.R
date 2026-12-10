@@ -119,6 +119,9 @@ detect3 <- function(file_in, name,
                     quiet = FALSE) {
 
   daily <- match.arg(daily)
+  if (length(name) != 1 || length(pctile) != 1)
+    stop("detect3() takes one 'name' and one 'pctile'. For several percentiles, use ",
+         "ts2clm3() then detect_event3().", call. = FALSE)
   if (isTRUE(slim) && daily == "none") {
     stop("'slim' applies to the per-day file: set daily = \"also\" or \"only\".",
          call. = FALSE)

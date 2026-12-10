@@ -35,7 +35,8 @@ NetCDF files (matched by \code{.nc} or \code{.nc4} extension).}
 
 \item{name}{Output base name (a path stem). The climatology is written to
 \code{paste0(name, "_clim.nc")}, so \code{name = "results/cape_coast"}
-produces \code{results/cape_coast_clim.nc}. The directory must exist.}
+produces \code{results/cape_coast_clim.nc}. The directory must exist. For
+several percentiles at once, a vector with one name per \code{pctile}.}
 
 \item{climatologyPeriod}{A character vector of length 2 specifying the start and
 end dates of the baseline period, for example \code{c("1982-01-01", "2011-12-31")}.}
@@ -74,7 +75,10 @@ Default \code{FALSE} (no interpolation). Set to an integer to enable.}
 \item{windowHalfWidth}{Half-width of the sliding window for climatology
 calculation. Default \code{5} (11-day window).}
 
-\item{pctile}{Percentile for the threshold climatology. Default \code{90}.}
+\item{pctile}{Percentile for the threshold climatology. Default \code{90}. May
+be a vector, e.g. \code{c(90, 10)} for heatwaves and cold-spells, with one
+\code{name} for each: the data are then read, and the seasonal climatology
+computed, only once, so several percentiles take about as long as one.}
 
 \item{smoothPercentile}{Logical. Apply rolling mean smoothing to the climatology?
 Default \code{TRUE}.}
@@ -113,7 +117,7 @@ are still shown. Default \code{FALSE}.}
 }
 \value{
 Invisibly returns the path to the climatology NetCDF
-(\code{paste0(name, "_clim.nc")}). Use \code{\link{hw3_export}} to read it
+(\code{paste0(name, "_clim.nc")}), or the paths when \code{name} is a vector. Use \code{\link{hw3_export}} to read it
 into a \code{data.frame} or export it to CSV/RDS/Parquet.
 }
 \description{
@@ -128,5 +132,11 @@ sst_file <- system.file("extdata/sst_test.nc", package = "heatwave3")
 ts2clm3(file_in = sst_file,
         name = file.path(tempdir(), "cape_coast"),
         climatologyPeriod = c("1982-01-01", "2011-12-31"))
+
+# Heatwave and cold-spell climatologies, reading the data once
+ts2clm3(file_in = sst_file,
+        name = file.path(tempdir(), c("cape_coast_p90", "cape_coast_p10")),
+        climatologyPeriod = c("1982-01-01", "2011-12-31"),
+        pctile = c(90, 10))
 }
 }

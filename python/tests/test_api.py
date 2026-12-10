@@ -329,3 +329,27 @@ def test_climatology_long_names_are_exact(tmp_path):
         assert nc["seas"].getncattr("long_name") == "seasonal climatology"
         assert nc["thresh"].getncattr("long_name") == "threshold climatology"
         assert nc["var"].getncattr("long_name") == "variance climatology"
+
+
+def test_several_percentiles_equal_separate_calls(tmp_path):
+    names = [tmp_path / "p90", str(tmp_path / "p10")]
+    out = hw3.ts2clm3(SST, names, CP, pctile=[90, 10], var=True, quiet=True)
+    assert out == [str(tmp_path / "p90_clim.nc"), str(tmp_path / "p10_clim.nc")]
+    for path, p in zip(out, (90, 10)):
+        one = hw3.ts2clm3(SST, tmp_path / "one", CP, pctile=p, var=True, quiet=True)
+        assert isinstance(one, str)
+        pd.testing.assert_frame_equal(hw3.hw3_export(path), hw3.hw3_export(one),
+                                      check_exact=True)
+        assert Path(path).read_bytes() == Path(one).read_bytes()
+
+
+def test_each_percentile_needs_its_own_name(tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    for name, pctile in ((a, [90, 10]), ([a, b], 90), ([], [])):
+        with pytest.raises(ValueError, match="same length"):
+            hw3.ts2clm3(SST, name, CP, pctile=pctile, quiet=True)
+    with pytest.raises(ValueError, match="its own 'name'"):
+        hw3.ts2clm3(SST, [a, a], CP, pctile=[90, 10], quiet=True)
+    with pytest.raises(ValueError, match="takes one 'name'"):
+        hw3.detect3(SST, [a, b], CP, pctile=[90, 10], quiet=True)
+    assert not list(tmp_path.iterdir())

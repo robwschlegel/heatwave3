@@ -157,12 +157,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // hw3_compute_clim
-void hw3_compute_clim(std::string file_in, std::string file_out, std::string var_name, Rcpp::CharacterVector climatologyPeriod, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, Rcpp::Nullable<Rcpp::CharacterVector> time_range, int depth, int maxPadLength, int windowHalfWidth, double pctile, bool smoothPercentile, int smoothPercentileWidth, bool compute_var, int roundClm, int n_threads, bool detrend, Rcpp::Nullable<Rcpp::NumericVector> depth_range, int compression);
+void hw3_compute_clim(std::string file_in, Rcpp::CharacterVector file_out, std::string var_name, Rcpp::CharacterVector climatologyPeriod, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, Rcpp::Nullable<Rcpp::CharacterVector> time_range, int depth, int maxPadLength, int windowHalfWidth, Rcpp::NumericVector pctile, bool smoothPercentile, int smoothPercentileWidth, bool compute_var, int roundClm, int n_threads, bool detrend, Rcpp::Nullable<Rcpp::NumericVector> depth_range, int compression);
 RcppExport SEXP _heatwave3_hw3_compute_clim(SEXP file_inSEXP, SEXP file_outSEXP, SEXP var_nameSEXP, SEXP climatologyPeriodSEXP, SEXP lon_rangeSEXP, SEXP lat_rangeSEXP, SEXP time_rangeSEXP, SEXP depthSEXP, SEXP maxPadLengthSEXP, SEXP windowHalfWidthSEXP, SEXP pctileSEXP, SEXP smoothPercentileSEXP, SEXP smoothPercentileWidthSEXP, SEXP compute_varSEXP, SEXP roundClmSEXP, SEXP n_threadsSEXP, SEXP detrendSEXP, SEXP depth_rangeSEXP, SEXP compressionSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< std::string >::type file_in(file_inSEXP);
-    Rcpp::traits::input_parameter< std::string >::type file_out(file_outSEXP);
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type file_out(file_outSEXP);
     Rcpp::traits::input_parameter< std::string >::type var_name(var_nameSEXP);
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type climatologyPeriod(climatologyPeriodSEXP);
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type lon_range(lon_rangeSEXP);
@@ -171,7 +171,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type depth(depthSEXP);
     Rcpp::traits::input_parameter< int >::type maxPadLength(maxPadLengthSEXP);
     Rcpp::traits::input_parameter< int >::type windowHalfWidth(windowHalfWidthSEXP);
-    Rcpp::traits::input_parameter< double >::type pctile(pctileSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type pctile(pctileSEXP);
     Rcpp::traits::input_parameter< bool >::type smoothPercentile(smoothPercentileSEXP);
     Rcpp::traits::input_parameter< int >::type smoothPercentileWidth(smoothPercentileWidthSEXP);
     Rcpp::traits::input_parameter< bool >::type compute_var(compute_varSEXP);
@@ -185,12 +185,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // hw3_compute_clim_multi
-void hw3_compute_clim_multi(Rcpp::CharacterVector files, std::string file_out, std::string var_name, Rcpp::CharacterVector climatologyPeriod, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, int depth, int maxPadLength, int windowHalfWidth, double pctile, bool smoothPercentile, int smoothPercentileWidth, bool compute_var, int roundClm, int n_threads, bool detrend, bool skip_bad_files, Rcpp::Nullable<Rcpp::NumericVector> depth_range, int compression);
+void hw3_compute_clim_multi(Rcpp::CharacterVector files, Rcpp::CharacterVector file_out, std::string var_name, Rcpp::CharacterVector climatologyPeriod, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, int depth, int maxPadLength, int windowHalfWidth, Rcpp::NumericVector pctile, bool smoothPercentile, int smoothPercentileWidth, bool compute_var, int roundClm, int n_threads, bool detrend, bool skip_bad_files, Rcpp::Nullable<Rcpp::NumericVector> depth_range, int compression);
 RcppExport SEXP _heatwave3_hw3_compute_clim_multi(SEXP filesSEXP, SEXP file_outSEXP, SEXP var_nameSEXP, SEXP climatologyPeriodSEXP, SEXP lon_rangeSEXP, SEXP lat_rangeSEXP, SEXP depthSEXP, SEXP maxPadLengthSEXP, SEXP windowHalfWidthSEXP, SEXP pctileSEXP, SEXP smoothPercentileSEXP, SEXP smoothPercentileWidthSEXP, SEXP compute_varSEXP, SEXP roundClmSEXP, SEXP n_threadsSEXP, SEXP detrendSEXP, SEXP skip_bad_filesSEXP, SEXP depth_rangeSEXP, SEXP compressionSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type files(filesSEXP);
-    Rcpp::traits::input_parameter< std::string >::type file_out(file_outSEXP);
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type file_out(file_outSEXP);
     Rcpp::traits::input_parameter< std::string >::type var_name(var_nameSEXP);
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type climatologyPeriod(climatologyPeriodSEXP);
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type lon_range(lon_rangeSEXP);
@@ -198,7 +198,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type depth(depthSEXP);
     Rcpp::traits::input_parameter< int >::type maxPadLength(maxPadLengthSEXP);
     Rcpp::traits::input_parameter< int >::type windowHalfWidth(windowHalfWidthSEXP);
-    Rcpp::traits::input_parameter< double >::type pctile(pctileSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type pctile(pctileSEXP);
     Rcpp::traits::input_parameter< bool >::type smoothPercentile(smoothPercentileSEXP);
     Rcpp::traits::input_parameter< int >::type smoothPercentileWidth(smoothPercentileWidthSEXP);
     Rcpp::traits::input_parameter< bool >::type compute_var(compute_varSEXP);

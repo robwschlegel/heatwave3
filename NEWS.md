@@ -1,3 +1,15 @@
+# heatwave3 1.6.2
+
+## Several percentiles in one call
+
+* **`ts2clm3()` computes several percentiles at once.** `pctile` and `name` may
+  now be vectors (lists in Python) of the same length, e.g.
+  `ts2clm3(file, name = c("sst_p90", "sst_p10"), pctile = c(90, 10), ...)` for
+  heatwaves and cold-spells. Each percentile is written to its own
+  `<name>_clim.nc`, identical to that of a separate call. The data are read,
+  and the seasonal climatology computed, only once, so several percentiles
+  take about as long as one.
+
 # heatwave3 1.6.1
 
 ## Less memory, faster reading

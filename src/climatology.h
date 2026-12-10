@@ -8,7 +8,7 @@ namespace hw3 {
 
 struct PixelClimResult {
     double seas[366];
-    double thresh[366];
+    std::vector<double> thresh;  // 366 values per percentile, one after another
     double var[366];
     bool valid;
 };
@@ -27,7 +27,7 @@ PixelClimResult compute_pixel_climatology(
     int clim_start_jd,         // start of climatology period (JD)
     int clim_end_jd,           // end of climatology period (JD)
     int windowHalfWidth,       // default 5
-    double pctile,             // default 90
+    const std::vector<double>& pctiles,  // default 90
     bool smoothPercentile,     // default true
     int smoothPercentileWidth, // default 31
     bool compute_var,          // default false
@@ -44,7 +44,7 @@ void compute_climatology_grid(
     int clim_start_jd,
     int clim_end_jd,
     int windowHalfWidth,
-    double pctile,
+    const std::vector<double>& pctiles,
     bool smoothPercentile,
     int smoothPercentileWidth,
     bool compute_var,
@@ -52,7 +52,7 @@ void compute_climatology_grid(
     bool detrend,
     int n_threads,
     double* seas_out,          // [npixels * 366]
-    double* thresh_out,        // [npixels * 366]
+    const std::vector<double*>& thresh_out,  // [npixels * 366] per percentile
     double* var_out            // [npixels * 366] (may be nullptr)
 );
 

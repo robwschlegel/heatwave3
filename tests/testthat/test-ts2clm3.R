@@ -217,3 +217,56 @@ test_that("each day's window holds its real neighbouring days, within the climat
   expect_equal(clim$seas, ref[, 1], tolerance = 1e-12)
   expect_equal(clim$thresh, ref[, 2], tolerance = 1e-12)
 })
+
+test_that("several percentiles in one call equal separate calls", {
+  sst_file <- system.file("extdata/sst_test.nc", package = "heatwave3")
+  glo_dir <- system.file("extdata/glorys_depth_test_annual", package = "heatwave3")
+  skip_if(sst_file == "" || glo_dir == "", "test data not available")
+
+  attrs <- function(f) {
+    nc <- ncdf4::nc_open(f)
+    on.exit(ncdf4::nc_close(nc))
+    ncdf4::ncatt_get(nc, 0)
+  }
+  pct <- c(90, 10, 99.5)
+  check <- function(...) {
+    stem <- tempfile()
+    stems <- paste0(stem, "_p", pct)
+    out <- ts2clm3(..., name = stems, pctile = pct, quiet = TRUE)
+    expect_equal(out, paste0(stems, "_clim.nc"))
+    for (i in seq_along(pct)) {
+      one <- ts2clm3(..., name = stem, pctile = pct[i], quiet = TRUE)
+      expect_identical(hw3_export(out[i]), hw3_export(one))
+      expect_identical(attrs(out[i]), attrs(one))
+    }
+    out
+  }
+  clims <- check(sst_file, climatologyPeriod = c("1982-01-01", "2011-12-31"), var = TRUE)
+  check(sst_file, climatologyPeriod = c("1982-01-01", "2011-12-31"),
+        roundClm = FALSE, smoothPercentile = FALSE, n_threads = 2)
+  # A directory of files, with depth levels
+  check(glo_dir, climatologyPeriod = c("1993-01-01", "2019-12-31"), depth_range = c(0, 10))
+
+  # The thresholds differ, the seasonal climatology does not
+  p90 <- hw3_export(clims[1])
+  p10 <- hw3_export(clims[2])
+  expect_identical(p90$seas, p10$seas)
+  expect_true(all(p90$thresh > p10$thresh))
+})
+
+test_that("ts2clm3 needs one distinct name for each percentile", {
+  sst_file <- system.file("extdata/sst_test.nc", package = "heatwave3")
+  skip_if(sst_file == "", "sst_test.nc not available")
+  cp <- c("1982-01-01", "2011-12-31")
+  stem <- tempfile()
+
+  expect_error(ts2clm3(sst_file, stem, cp, pctile = c(90, 10), quiet = TRUE), "same length")
+  expect_error(ts2clm3(sst_file, paste0(stem, 1:2), cp, quiet = TRUE), "same length")
+  expect_error(ts2clm3(sst_file, c(stem, stem), cp, pctile = c(90, 10), quiet = TRUE),
+               "its own 'name'")
+  expect_error(ts2clm3(sst_file, c(stem, file.path(tempfile(), "x")), cp, pctile = c(90, 10),
+                       quiet = TRUE), "Output directory does not exist")
+  expect_error(detect3(sst_file, paste0(stem, 1:2), cp, pctile = c(90, 10), quiet = TRUE),
+               "detect3\\(\\) takes one")
+  expect_false(any(file.exists(paste0(stem, c("", 1:2), "_clim.nc"))))
+})

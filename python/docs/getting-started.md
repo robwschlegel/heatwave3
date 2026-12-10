@@ -262,6 +262,9 @@ hw3.ts2clm3(sst_file, "demo_cold", ("1982-01-01", "2011-12-31"), pctile=10)
 hw3.detect_event3(sst_file, "demo_cold", coldSpells=True, category=True)
 ```
 
+To detect both heatwaves and cold-spells, compute the two climatologies
+together: see [Several percentiles in one run](multiple-percentiles.md).
+
 ## Spatially connected events (blobs)
 
 {func}`~heatwave3.detect_blob3` links exceedance days that touch in longitude,

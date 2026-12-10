@@ -107,8 +107,8 @@ py::dict grid_dict(hw3::GridData&& gd) {
     return d;
 }
 
-hw3::ClimParams clim_params(int maxPadLength, int windowHalfWidth, double pctile,
-                            bool smoothPercentile, int smoothPercentileWidth,
+hw3::ClimParams clim_params(int maxPadLength, int windowHalfWidth,
+                            std::vector<double> pctile, bool smoothPercentile, int smoothPercentileWidth,
                             bool compute_var, int roundClm, int n_threads,
                             bool detrend, int compression) {
     hw3::ClimParams p;
@@ -237,7 +237,7 @@ PYBIND11_MODULE(_core, m) {
                   throw std::invalid_argument("temp and time_jd must have the same length.");
               std::vector<double> t(temp.data(), temp.data() + temp.size());
               std::vector<int> jd(time_jd.data(), time_jd.data() + time_jd.size());
-              hw3::ClimParams p = clim_params(maxPadLength, windowHalfWidth, pctile,
+              hw3::ClimParams p = clim_params(maxPadLength, windowHalfWidth, {pctile},
                                               smoothPercentile, smoothPercentileWidth,
                                               false, 0, 1, detrend, 0);
               hw3::PixelClimResult cr;
@@ -247,7 +247,7 @@ PYBIND11_MODULE(_core, m) {
               }
               py::dict d;
               d["seas"] = np(std::vector<double>(cr.seas, cr.seas + 366));
-              d["thresh"] = np(std::vector<double>(cr.thresh, cr.thresh + 366));
+              d["thresh"] = np(std::move(cr.thresh));
               d["valid"] = cr.valid;
               return d;
           },
@@ -257,10 +257,11 @@ PYBIND11_MODULE(_core, m) {
           py::arg("maxPadLength") = 0, py::arg("detrend") = false);
 
     m.def("hw3_compute_clim",
-          [](const std::string& file_in, const std::string& file_out,
+          [](const std::string& file_in, const std::vector<std::string>& file_out,
              const std::string& var_name, const std::vector<std::string>& climatologyPeriod,
              const OptDbl& lon_range, const OptDbl& lat_range, const OptStr& time_range,
-             int depth, int maxPadLength, int windowHalfWidth, double pctile,
+             int depth, int maxPadLength, int windowHalfWidth,
+             const std::vector<double>& pctile,
              bool smoothPercentile, int smoothPercentileWidth, bool compute_var,
              int roundClm, int n_threads, bool detrend, const OptDbl& depth_range,
              int compression) {
@@ -280,16 +281,16 @@ PYBIND11_MODULE(_core, m) {
           py::arg("climatologyPeriod"), py::arg("lon_range") = py::none(),
           py::arg("lat_range") = py::none(), py::arg("time_range") = py::none(),
           py::arg("depth") = -1, py::arg("maxPadLength") = 0, py::arg("windowHalfWidth") = 5,
-          py::arg("pctile") = 90.0, py::arg("smoothPercentile") = true,
+          py::arg("pctile") = std::vector<double>{90}, py::arg("smoothPercentile") = true,
           py::arg("smoothPercentileWidth") = 31, py::arg("compute_var") = false,
           py::arg("roundClm") = 4, py::arg("n_threads") = 1, py::arg("detrend") = false,
           py::arg("depth_range") = py::none(), py::arg("compression") = 1);
 
     m.def("hw3_compute_clim_multi",
-          [](const std::vector<std::string>& files, const std::string& file_out,
+          [](const std::vector<std::string>& files, const std::vector<std::string>& file_out,
              const std::string& var_name, const std::vector<std::string>& climatologyPeriod,
              const OptDbl& lon_range, const OptDbl& lat_range, int depth, int maxPadLength,
-             int windowHalfWidth, double pctile, bool smoothPercentile,
+             int windowHalfWidth, const std::vector<double>& pctile, bool smoothPercentile,
              int smoothPercentileWidth, bool compute_var, int roundClm, int n_threads,
              bool detrend, bool skip_bad_files, const OptDbl& depth_range,
              int compression) {
@@ -310,7 +311,7 @@ PYBIND11_MODULE(_core, m) {
           py::arg("climatologyPeriod"), py::arg("lon_range") = py::none(),
           py::arg("lat_range") = py::none(), py::arg("depth") = -1,
           py::arg("maxPadLength") = 0, py::arg("windowHalfWidth") = 5,
-          py::arg("pctile") = 90.0, py::arg("smoothPercentile") = true,
+          py::arg("pctile") = std::vector<double>{90}, py::arg("smoothPercentile") = true,
           py::arg("smoothPercentileWidth") = 31, py::arg("compute_var") = false,
           py::arg("roundClm") = 4, py::arg("n_threads") = 1, py::arg("detrend") = false,
           py::arg("skip_bad_files") = false, py::arg("depth_range") = py::none(),

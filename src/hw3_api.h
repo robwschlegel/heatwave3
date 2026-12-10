@@ -45,7 +45,7 @@ GridData read_sst_multi(const std::vector<std::string>& files,
 struct ClimParams {
     int maxPadLength = 0;
     int windowHalfWidth = 5;
-    double pctile = 90;
+    std::vector<double> pctile = {90};  // one output file each
     bool smoothPercentile = true;
     int smoothPercentileWidth = 31;
     bool compute_var = false;
@@ -61,13 +61,15 @@ PixelClimResult pixel_clim(const std::vector<double>& temp,
                            const std::string& clim_end,
                            const ClimParams& p);
 
-void compute_clim(const std::string& file_in, const std::string& file_out,
+// Each percentile of `p.pctile` goes to its own file, in the order of
+// `files_out`; the input is read, and the seasonal climatology computed, once.
+void compute_clim(const std::string& file_in, const std::vector<std::string>& files_out,
                   std::string var_name,
                   const std::string& clim_start, const std::string& clim_end,
                   const SubsetSpec& ss, const ClimParams& p);
 
 void compute_clim_multi(const std::vector<std::string>& files,
-                        const std::string& file_out, std::string var_name,
+                        const std::vector<std::string>& files_out, std::string var_name,
                         const std::string& clim_start, const std::string& clim_end,
                         const SubsetSpec& ss, const ClimParams& p,
                         bool skip_bad_files);

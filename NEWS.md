@@ -1,3 +1,14 @@
+# heatwave3 1.6.1
+
+## Less memory, faster reading
+
+* **Reading the input now takes about half the memory.** Temperatures are read
+  straight into the order the computations need, where two full copies were
+  held before, for one file and for lists or directories of files. The results
+  are unchanged. On 26,596 pixels x 30 years of daily data, peak memory while
+  reading fell from 2.2 to 1.1 times the size of the data, and reading took
+  1.6 to 3 times less time, depending on how the files are stored.
+
 # heatwave3 1.6.0
 
 ## Smaller climatology and event files

@@ -261,16 +261,32 @@ static void find_subset_indices(const std::vector<double>& coord,
 
 // ---- Main read function ----
 
-GridData read_sst_netcdf(const std::string& file_in,
-                         const std::string& var_name,
-                         const SubsetSpec& subset) {
+// An open SST file: its grid and times (everything in `gd` but the data) and
+// the part of the variable to read.
+struct SstFile {
+    int ncid = -1;
+    int varid = -1;
+    std::vector<size_t> start, count;  // hyperslab, in file dimension order
+    enum class Role { LON, LAT, TIME, DEPTH, OTHER };
+    std::vector<Role> role;            // of each file dimension
     GridData gd;
-    int ncid;
-    nc_check(nc_open(file_in.c_str(), NC_NOWRITE, &ncid), "open " + file_in);
+
+    SstFile() = default;
+    SstFile(const SstFile&) = delete;
+    SstFile& operator=(const SstFile&) = delete;
+    ~SstFile() { if (ncid >= 0) nc_close(ncid); }
+};
+
+// Opens `file_in` and reads all but the data
+static void open_sst(const std::string& file_in, const std::string& var_name,
+                     const SubsetSpec& subset, SstFile& f) {
+    GridData& gd = f.gd;
+    nc_check(nc_open(file_in.c_str(), NC_NOWRITE, &f.ncid), "open " + file_in);
+    const int ncid = f.ncid;
 
     // Get variable id
-    int varid;
-    nc_check(nc_inq_varid(ncid, var_name.c_str(), &varid), "inq varid " + var_name);
+    nc_check(nc_inq_varid(ncid, var_name.c_str(), &f.varid), "inq varid " + var_name);
+    const int varid = f.varid;
 
     // Get variable dimensions
     int ndims;
@@ -366,7 +382,6 @@ GridData read_sst_netcdf(const std::string& file_in,
     }
 
     if (lon_varid < 0 || lat_varid < 0 || time_varid < 0) {
-        nc_close(ncid);
         throw std::runtime_error("Cannot identify lon/lat/time dimensions in " + file_in +
                                  ". Ensure the file has coordinate variables with CF-compliant "
                                  "axis, standard_name, or units attributes.");
@@ -395,7 +410,6 @@ GridData read_sst_netcdf(const std::string& file_in,
     }
     bool depth_range_requested = !std::isinf(subset.depth_min) || !std::isinf(subset.depth_max);
     if (depth_range_requested && depth_dimid >= 0 && full_depth.empty()) {
-        nc_close(ncid);
         throw std::runtime_error("depth_range was requested but " + file_in +
                                  " has a depth dimension with no readable coordinate "
                                  "variable to select a range from.");
@@ -403,7 +417,6 @@ GridData read_sst_netcdf(const std::string& file_in,
 
     // Get time units
     if (!nc_get_att_str(ncid, time_varid, "units", gd.time_units)) {
-        nc_close(ncid);
         throw std::runtime_error("Cannot read time units attribute from " + file_in);
     }
 
@@ -437,8 +450,7 @@ GridData read_sst_netcdf(const std::string& file_in,
             }
         }
         if (first >= time_len) {
-            nc_close(ncid);
-            throw std::runtime_error("No time steps found within specified range");
+                throw std::runtime_error("No time steps found within specified range");
         }
         time_start = first;
         time_count = last - first + 1;
@@ -473,28 +485,7 @@ GridData read_sst_netcdf(const std::string& file_in,
         }
     }
 
-    // Build hyperslab start/count arrays
-    // Dimension ordering from the variable's dimids
-    std::vector<size_t> start(ndims, 0), count(ndims, 1);
-    for (int d = 0; d < ndims; ++d) {
-        if (dimids[d] == lon_dimid)  { start[d] = lon_start;  count[d] = lon_count; }
-        if (dimids[d] == lat_dimid)  { start[d] = lat_start;  count[d] = lat_count; }
-        if (dimids[d] == time_dimid) { start[d] = time_start; count[d] = time_count; }
-        if (dimids[d] == depth_dimid) {
-            start[d] = depth_start;
-            count[d] = depth_count;
-        }
-    }
-
-    size_t total = lon_count * lat_count * time_count * depth_count;
-    gd.sst.resize(total);
-
-    // Any numeric storage type; packed values decoded as CF readers do
-    get_real(ncid, varid, start.data(), count.data(), gd.sst.data(), total,
-             Unpack::CF, "get sst data");
-
-    // Set the depth axis on the output before reordering (needed for the
-    // pixel formula below).
+    // Set the depth axis
     gd.ndepth = (depth_dimid >= 0) ? static_cast<int>(depth_count) : 1;
     if (depth_dimid >= 0 && !full_depth.empty()) {
         gd.depth.assign(full_depth.begin() + depth_start,
@@ -503,55 +494,114 @@ GridData read_sst_netcdf(const std::string& file_in,
         gd.depth.clear();
     }
 
-    // Reorder to pixel-major: sst[pixel][time] where
-    // pixel = (ilon * nlat + ilat) * ndepth + idepth (idepth always 0 when
-    // ndepth == 1, reducing to the plain 3D layout).
-    // Input is in file dimension order (e.g. [time, depth, lat, lon]); walk
-    // it generically over up to 4 axes (lon/lat/time always present, depth
-    // only when depth_dimid >= 0) so this works whether the file is 3D or 4D
-    // and regardless of the file's own dimension ordering.
-    std::vector<double> reordered(total);
-    int eff_idx = 0;
-    size_t eff_dims[4] = {1, 1, 1, 1};
-    int dim_map[4] = {-1, -1, -1, -1}; // 0=lon, 1=lat, 2=time, 3=depth
+    // Hyperslab, in the variable's dimension order
+    f.start.assign(ndims, 0);
+    f.count.assign(ndims, 1);
+    f.role.assign(ndims, SstFile::Role::OTHER);
     for (int d = 0; d < ndims; ++d) {
-        eff_dims[eff_idx] = count[d];
-        if (dimids[d] == lon_dimid)   dim_map[eff_idx] = 0;
-        if (dimids[d] == lat_dimid)   dim_map[eff_idx] = 1;
-        if (dimids[d] == time_dimid)  dim_map[eff_idx] = 2;
-        if (dimids[d] == depth_dimid) dim_map[eff_idx] = 3;
-        eff_idx++;
+        auto set = [&](SstFile::Role role, size_t start, size_t count) {
+            f.role[d] = role; f.start[d] = start; f.count[d] = count;
+        };
+        if (dimids[d] == lon_dimid)   set(SstFile::Role::LON, lon_start, lon_count);
+        if (dimids[d] == lat_dimid)   set(SstFile::Role::LAT, lat_start, lat_count);
+        if (dimids[d] == time_dimid)  set(SstFile::Role::TIME, time_start, time_count);
+        if (dimids[d] == depth_dimid) set(SstFile::Role::DEPTH, depth_start, depth_count);
+    }
+}
+
+// Reads the data of an open SST file into their place in a pixel-major array
+// whose pixels are `stride` time steps long: the value of pixel p at the
+// file's time step t goes to out[p * stride + t]. The data are read in blocks
+// along one dimension, so no second copy of the whole array is held.
+static void read_sst_data(const SstFile& f, double* out, size_t stride) {
+    const int ndims = static_cast<int>(f.start.size());
+    size_t total = 1;
+    for (size_t c : f.count) total *= c;
+    if (total == 0) return;
+
+    std::vector<size_t> to(ndims, 0);  // distance in `out` along each dimension
+    for (int d = 0; d < ndims; ++d) {
+        const size_t level = stride, column = level * f.gd.ndepth;
+        switch (f.role[d]) {
+        case SstFile::Role::LON:   to[d] = column * f.gd.nlat; break;
+        case SstFile::Role::LAT:   to[d] = column; break;
+        case SstFile::Role::DEPTH: to[d] = level; break;
+        case SstFile::Role::TIME:  to[d] = 1; break;
+        case SstFile::Role::OTHER: break;
+        }
     }
 
-    size_t total_eff = 1;
-    for (int e = 0; e < eff_idx; ++e) total_eff *= eff_dims[e];
-
-    for (size_t lin = 0; lin < total_eff; ++lin) {
-        // Decompose the flat (row-major, last axis fastest) source index
-        // into per-axis indices.
-        size_t rem = lin;
-        size_t idx[4] = {0, 0, 0, 0};
-        for (int e = eff_idx - 1; e >= 0; --e) {
-            idx[e] = rem % eff_dims[e];
-            rem /= eff_dims[e];
+    // The dimension to read in blocks along: the one crossing the most of the
+    // file's chunks (the slowest one when not chunked). Blocks are whole
+    // chunks, so each chunk is decompressed once.
+    std::vector<size_t> chunk(ndims, 1);
+    int storage = NC_CONTIGUOUS;
+    bool chunked = nc_inq_var_chunking(f.ncid, f.varid, &storage, chunk.data()) == NC_NOERR &&
+                   storage == NC_CHUNKED;
+    if (!chunked) std::fill(chunk.begin(), chunk.end(), size_t(1));
+    int bd = 0;
+    if (chunked) {
+        size_t most = 0;
+        for (int d = 0; d < ndims; ++d) {
+            size_t n = (f.start[d] + f.count[d] - 1) / chunk[d] - f.start[d] / chunk[d] + 1;
+            if (n > most) { most = n; bd = d; }
         }
-
-        size_t ilon = 0, ilat = 0, itime = 0, idepth = 0;
-        for (int e = 0; e < eff_idx; ++e) {
-            if (dim_map[e] == 0) ilon   = idx[e];
-            if (dim_map[e] == 1) ilat   = idx[e];
-            if (dim_map[e] == 2) itime  = idx[e];
-            if (dim_map[e] == 3) idepth = idx[e];
-        }
-        size_t pixel = (ilon * static_cast<size_t>(gd.nlat) + ilat) *
-                       static_cast<size_t>(gd.ndepth) + idepth;
-        size_t dst = pixel * static_cast<size_t>(gd.ntime) + itime;
-        reordered[dst] = gd.sst[lin];
+    } else {
+        while (bd < ndims - 1 && f.count[bd] == 1) ++bd;
     }
-    gd.sst = std::move(reordered);
+    const size_t target = size_t(1) << 24;  // values per block (128 MB)
+    const size_t chunk_values = total / f.count[bd] * chunk[bd];
+    const size_t step = chunk[bd] * std::max<size_t>(1, target / chunk_values);
 
-    nc_close(ncid);
-    return gd;
+    // Copy order: the two dimensions fastest in the file and in `out` (time)
+    // are walked in small tiles, to stay in cache, the others outside them.
+    const int fast = ndims - 1;
+    int td = 0;
+    while (f.role[td] != SstFile::Role::TIME) ++td;
+
+    std::vector<double> buf;
+    std::vector<size_t> start = f.start, count = f.count, from(ndims);
+    const size_t begin = f.start[bd], end = begin + f.count[bd];
+    for (size_t pos = begin; pos < end; pos = start[bd] + count[bd]) {
+        start[bd] = pos;
+        count[bd] = std::min(end, pos / chunk[bd] * chunk[bd] + step) - pos;
+        size_t n = 1;
+        for (int d = ndims - 1; d >= 0; --d) { from[d] = n; n *= count[d]; }
+        buf.resize(n);
+        get_real(f.ncid, f.varid, start.data(), count.data(), buf.data(), n,
+                 Unpack::CF, "get sst data");
+
+        std::vector<size_t> idx(ndims, 0);
+        const double* src = buf.data();
+        double* dst = out + (pos - begin) * to[bd];
+        const size_t nf = (td == fast) ? 1 : count[fast], nt = count[td], tile = 16;
+        for (int d = 0; d >= 0;) {
+            for (size_t i0 = 0; i0 < nf; i0 += tile)
+                for (size_t t0 = 0; t0 < nt; t0 += tile)
+                    for (size_t i = i0; i < std::min(nf, i0 + tile); ++i)
+                        for (size_t t = t0; t < std::min(nt, t0 + tile); ++t)
+                            dst[i * to[fast] + t] = src[i + t * from[td]];
+            // Next position along the other dimensions
+            for (d = ndims - 1; d >= 0; --d) {
+                if (d == fast || d == td) continue;
+                src += from[d]; dst += to[d];
+                if (++idx[d] < count[d]) break;
+                idx[d] = 0;
+                src -= from[d] * count[d]; dst -= to[d] * count[d];
+            }
+        }
+    }
+}
+
+GridData read_sst_netcdf(const std::string& file_in,
+                         const std::string& var_name,
+                         const SubsetSpec& subset) {
+    SstFile f;
+    open_sst(file_in, var_name, subset, f);
+    GridData& gd = f.gd;
+    gd.sst.resize(static_cast<size_t>(gd.nlon) * gd.nlat * gd.ndepth * gd.ntime);
+    read_sst_data(f, gd.sst.data(), gd.ntime);
+    return std::move(gd);
 }
 
 // ---- Write climatology NetCDF ----
@@ -1716,136 +1766,136 @@ GridData read_sst_multi_netcdf(const std::vector<std::string>& files,
         throw std::runtime_error("No files provided to read_sst_multi_netcdf");
     }
 
-    // Read first usable file to get spatial grid and metadata.
+    // Grid and metadata of the first usable file
     std::string read_var_name = var_name;
-    size_t first_file_index = 0;
-    GridData first;
-    bool have_first = false;
-    for (; first_file_index < files.size(); ++first_file_index) {
+    size_t first_file = 0;
+    GridData result;
+    for (;; ++first_file) {
+        if (first_file == files.size()) {
+            throw std::runtime_error("No readable files provided to read_sst_multi_netcdf");
+        }
         try {
             std::string file_var_name = read_var_name;
             if (file_var_name.empty()) {
-                file_var_name = detect_sst_variable(files[first_file_index]);
+                file_var_name = detect_sst_variable(files[first_file]);
             }
-            first = read_sst_netcdf(files[first_file_index], file_var_name, subset);
-            if (read_var_name.empty()) {
-                read_var_name = file_var_name;
-            }
-            have_first = true;
+            SstFile f;
+            open_sst(files[first_file], file_var_name, subset, f);
+            read_var_name = file_var_name;
+            result = std::move(f.gd);
             break;
         } catch (const std::exception& e) {
             if (!skip_bad_files) {
                 throw;
             }
-            hw3::err() << "Warning: failed to read " << files[first_file_index]
+            hw3::err() << "Warning: failed to read " << files[first_file]
                         << ": " << e.what() << ", skipping" << std::endl;
         }
     }
-    if (!have_first) {
+    const size_t npixels = static_cast<size_t>(result.nlon) * result.nlat * result.ndepth;
+
+    // Time steps of each file. Files of one step each (daily files) are taken
+    // to be so, not checked, as opening thousands of files twice can be slow;
+    // a file that proves longer starts the reading again with the true lengths.
+    std::vector<size_t> len(files.size(), 1);
+    bool all_single = result.ntime == 1;
+    std::vector<int> jd;        // Julian Day of each column read
+    std::vector<char> ok;       // whether the column holds data
+    size_t stride = 0;
+
+    for (bool done = false; !done;) {
+        if (!all_single) {
+            for (size_t i = first_file; i < files.size(); ++i) {
+                try {
+                    SstFile f;
+                    open_sst(files[i], read_var_name, subset, f);
+                    len[i] = f.gd.ntime;
+                } catch (const std::exception&) {
+                    if (!skip_bad_files) throw;
+                    len[i] = 0;  // reported when it fails again below
+                }
+            }
+        }
+        stride = 0;
+        for (size_t i = first_file; i < files.size(); ++i) stride += len[i];
+        std::vector<double>().swap(result.sst);
+        result.sst.resize(npixels * stride);
+        jd.assign(stride, 0);
+        ok.assign(stride, 0);
+
+        // Read each file straight into its columns
+        done = true;
+        size_t col = 0;
+        for (size_t i = first_file; i < files.size(); col += len[i], ++i) {
+            try {
+                SstFile f;
+                open_sst(files[i], read_var_name, subset, f);
+                const GridData& gd = f.gd;
+
+                // Verify spatial (and depth) grid matches
+                if (gd.nlon != result.nlon || gd.nlat != result.nlat ||
+                    gd.ndepth != result.ndepth) {
+                    std::string msg = "Grid mismatch in " + files[i] +
+                        " (" + std::to_string(gd.nlon) + "x" + std::to_string(gd.nlat) +
+                        "x" + std::to_string(gd.ndepth) +
+                        " vs " + std::to_string(result.nlon) + "x" + std::to_string(result.nlat) +
+                        "x" + std::to_string(result.ndepth) + ")";
+                    if (skip_bad_files) {
+                        hw3::err() << "Warning: " << msg << ", skipping" << std::endl;
+                        continue;
+                    }
+                    throw std::runtime_error(msg);
+                }
+                if (static_cast<size_t>(gd.ntime) != len[i]) {
+                    if (!all_single) {
+                        throw std::runtime_error(files[i] + " changed while being read");
+                    }
+                    all_single = done = false;
+                    break;
+                }
+
+                read_sst_data(f, result.sst.data() + col, stride);
+                for (size_t t = 0; t < len[i]; ++t) {
+                    jd[col + t] = gd.time_days[t];
+                    ok[col + t] = 1;
+                }
+            } catch (const std::exception& e) {
+                if (!skip_bad_files) throw;
+                hw3::err() << "Warning: failed to read " << files[i]
+                            << ": " << e.what() << ", skipping" << std::endl;
+            }
+        }
+    }
+
+    // Columns to keep, by date; of duplicate dates the first read
+    std::vector<size_t> keep;
+    for (size_t c = 0; c < stride; ++c) if (ok[c]) keep.push_back(c);
+    if (keep.empty()) {
         throw std::runtime_error("No readable files provided to read_sst_multi_netcdf");
     }
+    std::stable_sort(keep.begin(), keep.end(),
+                     [&](size_t a, size_t b) { return jd[a] < jd[b]; });
+    keep.erase(std::unique(keep.begin(), keep.end(),
+                           [&](size_t a, size_t b) { return jd[a] == jd[b]; }),
+               keep.end());
 
-    int nlon = first.nlon;
-    int nlat = first.nlat;
-    int ndepth = first.ndepth;
-    int npixels = nlon * nlat * ndepth;
-
-    // Collect all time steps and data
-    struct TimeSlice {
-        int jd;
-        std::vector<double> data; // [npixels]
-    };
-    std::vector<TimeSlice> slices;
-    slices.reserve(files.size());
-
-    // Add slices from first file
-    for (int t = 0; t < first.ntime; ++t) {
-        TimeSlice ts;
-        ts.jd = first.time_days[t];
-        ts.data.resize(npixels);
-        for (int px = 0; px < npixels; ++px) {
-            ts.data[px] = first.sst[static_cast<size_t>(px) * first.ntime + t];
+    // Reorder and close up the columns in place, pixel by pixel (already in
+    // order when the files are complete and passed by date)
+    const size_t ntime = keep.size();
+    if (ntime != stride || !std::is_sorted(keep.begin(), keep.end())) {
+        std::vector<double> series(ntime);
+        for (size_t px = 0; px < npixels; ++px) {
+            const double* src = result.sst.data() + px * stride;
+            for (size_t t = 0; t < ntime; ++t) series[t] = src[keep[t]];
+            std::copy(series.begin(), series.end(), result.sst.begin() + px * ntime);
         }
-        slices.push_back(std::move(ts));
+        result.sst.resize(npixels * ntime);
     }
 
-    // Read remaining files
-    for (size_t f = first_file_index + 1; f < files.size(); ++f) {
-        try {
-            GridData gd = read_sst_netcdf(files[f], read_var_name, subset);
-
-            // Verify spatial (and depth) grid matches
-            if (gd.nlon != nlon || gd.nlat != nlat || gd.ndepth != ndepth) {
-                std::string msg = "Grid mismatch in " + files[f] +
-                    " (" + std::to_string(gd.nlon) + "x" + std::to_string(gd.nlat) +
-                    "x" + std::to_string(gd.ndepth) +
-                    " vs " + std::to_string(nlon) + "x" + std::to_string(nlat) +
-                    "x" + std::to_string(ndepth) + ")";
-                if (skip_bad_files) {
-                    hw3::err() << "Warning: " << msg << ", skipping" << std::endl;
-                    continue;
-                }
-                throw std::runtime_error(msg);
-            }
-
-            for (int t = 0; t < gd.ntime; ++t) {
-                TimeSlice ts;
-                ts.jd = gd.time_days[t];
-                ts.data.resize(npixels);
-                for (int px = 0; px < npixels; ++px) {
-                    ts.data[px] = gd.sst[static_cast<size_t>(px) * gd.ntime + t];
-                }
-                slices.push_back(std::move(ts));
-            }
-        } catch (const std::exception& e) {
-            if (skip_bad_files) {
-                hw3::err() << "Warning: failed to read " << files[f]
-                            << ": " << e.what() << ", skipping" << std::endl;
-                continue;
-            }
-            throw;
-        }
-    }
-
-    // Sort by Julian Day
-    std::sort(slices.begin(), slices.end(),
-              [](const TimeSlice& a, const TimeSlice& b) { return a.jd < b.jd; });
-
-    // Remove duplicate dates (keep first occurrence)
-    {
-        auto it = std::unique(slices.begin(), slices.end(),
-                              [](const TimeSlice& a, const TimeSlice& b) {
-                                  return a.jd == b.jd;
-                              });
-        slices.erase(it, slices.end());
-    }
-
-    // Assemble into GridData
-    GridData result;
-    result.lon = first.lon;
-    result.lat = first.lat;
-    result.nlon = nlon;
-    result.nlat = nlat;
-    result.ndepth = ndepth;
-    result.depth = first.depth;
-    result.ntime = static_cast<int>(slices.size());
-    result.time_units = first.time_units;
-    result.time_calendar = first.time_calendar;
-    result.temp_units = first.temp_units;
-
-    result.time_days.resize(result.ntime);
-    for (int t = 0; t < result.ntime; ++t) {
-        result.time_days[t] = slices[t].jd;
-    }
-
-    // Repack to pixel-major order: sst[pixel * ntime + t]
-    size_t total = static_cast<size_t>(npixels) * result.ntime;
-    result.sst.resize(total);
-    for (int t = 0; t < result.ntime; ++t) {
-        for (int px = 0; px < npixels; ++px) {
-            result.sst[static_cast<size_t>(px) * result.ntime + t] = slices[t].data[px];
-        }
-    }
+    result.ntime = static_cast<int>(ntime);
+    result.time_raw.clear();
+    result.time_days.resize(ntime);
+    for (size_t t = 0; t < ntime; ++t) result.time_days[t] = jd[keep[t]];
 
     return result;
 }

@@ -151,3 +151,25 @@ test_that("detect_blob3 accepts a directory of daily files (hw3_read_sst_multi)"
   expect_equal(sort(single$event$cumI_km2_day), sort(multi$event$cumI_km2_day),
                tolerance = 1e-6)
 })
+
+# Each file is read straight into its place in the [pixel][time] array, so the
+# order, length and readability of the files must not change the result.
+test_that("a list of files reads as the single file, whatever its order, lengths and gaps", {
+  skip_if(glorys_file == "", "glorys_depth_test.nc not available")
+  skip_if(glorys_dir == "", "glorys_depth_test_annual not available")
+
+  files <- sort(list.files(glorys_dir, pattern = "\\.nc$", full.names = TRUE))
+  single <- hw3_read_sst(glorys_file, "", depth_range = c(0, 10))
+  read <- function(f, ...) hw3_read_sst_multi(f, "", depth_range = c(0, 10), ...)
+
+  expect_identical(read(files), single)
+  # Not in date order, and with duplicate dates
+  expect_identical(read(c(rev(files), files[3:5])), single)
+  # With an unreadable file in the middle
+  bad_file <- tempfile(fileext = ".nc")
+  file.create(bad_file)
+  on.exit(unlink(bad_file))
+  expect_identical(suppressWarnings(read(append(files, bad_file, after = 4),
+                                         skip_bad_files = TRUE)), single)
+  expect_error(read(append(files, bad_file, after = 4)), "NetCDF")
+})

@@ -259,16 +259,19 @@ CLIM_DIMS = ("lon", "lat", "depth", "doy")
 def _write_clim(path, tmp_dir, lon_range=None, lat_range=None):
     _, ds = _open(path)
     bad = f"{path} is not a heatwave3 climatology"
-    missing = [v for v in ("seas", "thresh") if v not in ds.data_vars]
+    # One threshold is "thresh", several are "thresh_p90", "thresh_p10", ...
+    thresh = [v for v in ds.data_vars
+              if v == "thresh" or (v.startswith("thresh_p") and "pctile" in ds[v].attrs)]
+    missing = [v for v, ok in (("seas", "seas" in ds.data_vars), ("thresh", thresh)) if not ok]
     if missing:
         raise ValueError(f"{bad}: no {' or '.join(missing)} variable.")
     dims = ds["seas"].dims
     order = tuple(d for d in CLIM_DIMS if d in dims)
     if (set(dims) != set(order) or not {"lon", "lat", "doy"} <= set(dims) or
-            ds.sizes["doy"] != 366 or ds["thresh"].dims != dims):
+            ds.sizes["doy"] != 366 or any(ds[v].dims != dims for v in thresh)):
         raise ValueError(f"{bad}: seas and thresh must have dimensions lon, lat, doy (366) "
                          f"and optionally depth; seas has {dims}.")
-    names = [v for v in ("seas", "thresh", "var") if v in ds.data_vars]
+    names = [v for v in ("seas", *thresh, "var") if v in ds.data_vars]
     sub = ds[names].drop_vars([c for c in ds.coords if c not in CLIM_DIMS])
     # The region plus one cell on each side; the C++ then selects it exactly
     sub = sub.isel(lon=_window(np.asarray(ds["lon"].values, dtype=float), lon_range),

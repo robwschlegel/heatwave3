@@ -15,7 +15,8 @@ detect_blob3(
   coldSpells = FALSE,
   return = c("event", "daily"),
   skip_bad_files = FALSE,
-  connectivity = 6L
+  connectivity = 6L,
+  pctile = NULL
 )
 }
 \arguments{
@@ -74,6 +75,10 @@ cube join a blob: \code{6} (default, faces only), \code{10} (adds
 horizontal diagonals), \code{18} (adds edges, including space-time
 diagonals) or \code{26} (all neighbours). Depth levels join only
 straight up and down, whatever the setting. See \strong{Connectivity}.}
+
+\item{pctile}{Percentile of the threshold to use. Needed only when
+\code{clim_file} holds several (see \code{\link{ts2clm3}}); \code{NULL}
+(the default) uses the only one.}
 }
 \value{
 A named list containing the requested components (\code{event},

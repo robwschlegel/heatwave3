@@ -1,3 +1,31 @@
+# heatwave3 1.6.3
+
+## Several analyses from one read of the data
+
+* **One climatology file can hold several percentiles.** `ts2clm3()` with one
+  `name` and several `pctile`, e.g.
+  `ts2clm3(file, name = "sst", pctile = c(90, 10), ...)`, writes one
+  `<name>_clim.nc` with a single `seas` and a threshold for each percentile
+  (`thresh_p90`, `thresh_p10`). For two percentiles it is about 25% smaller
+  than two files. Give one `name` for each percentile to write separate files,
+  as in 1.6.2. Files with one percentile are unchanged.
+* **`detect_event3()`, `detect_blob3()` and `event_line3()` have a `pctile`
+  argument**, which chooses the threshold from a file that holds several. They
+  stop and list the percentiles available if it is not given.
+* **`detect_event3()` runs several analyses from one read of the data.** `name`,
+  `clim_file`, `pctile` and `coldSpells` may be vectors (lists in Python), e.g.
+  `name = c("mhw", "mcs"), clim_file = "sst_clim.nc", pctile = c(90, 10),
+  coldSpells = c(FALSE, TRUE)`. The results are identical to those of separate
+  calls.
+* **`detect3()` also takes several `name`s and `pctile`s, and now reads the data
+  once** instead of twice (once for the climatology, once for detection), for
+  one analysis too. For heatwaves and cold-spells with categories on 26,596
+  pixels x 30 years of daily data, `detect3()` took 9 s, against 12 s for the
+  same analyses in 1.6.2.
+* The events file records the percentile of its threshold (`pctile` attribute),
+  and `category3()` and `category_daily3()` use it to choose the threshold from
+  a climatology that holds several.
+
 # heatwave3 1.6.2
 
 ## Several percentiles in one call

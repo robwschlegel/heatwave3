@@ -10,7 +10,8 @@
 #' @param name Output base name (a path stem). The climatology is written to
 #'   \code{paste0(name, "_clim.nc")}, so \code{name = "results/cape_coast"}
 #'   produces \code{results/cape_coast_clim.nc}. The directory must exist. For
-#'   several percentiles at once, a vector with one name per \code{pctile}.
+#'   several percentiles (see \code{pctile}), one name puts them all in one
+#'   file, and a vector with one name per percentile gives each its own file.
 #' @param climatologyPeriod A character vector of length 2 specifying the start and
 #'   end dates of the baseline period, for example \code{c("1982-01-01", "2011-12-31")}.
 #' @param lon_range Optional numeric vector of length 2: \code{c(min_lon, max_lon)}.
@@ -40,9 +41,12 @@
 #' @param windowHalfWidth Half-width of the sliding window for climatology
 #'   calculation. Default \code{5} (11-day window).
 #' @param pctile Percentile for the threshold climatology. Default \code{90}. May
-#'   be a vector, e.g. \code{c(90, 10)} for heatwaves and cold-spells, with one
-#'   \code{name} for each: the data are then read, and the seasonal climatology
-#'   computed, only once, so several percentiles take about as long as one.
+#'   be a vector, e.g. \code{c(90, 10)} for heatwaves and cold-spells: the data
+#'   are then read, and the seasonal climatology computed, only once, so several
+#'   percentiles take about as long as one. With one \code{name}, the file holds
+#'   one \code{seas} and a threshold for each percentile (\code{thresh_p90},
+#'   \code{thresh_p10}), and \code{\link{detect_event3}} needs its
+#'   \code{pctile} argument to choose one.
 #' @param smoothPercentile Logical. Apply rolling mean smoothing to the climatology?
 #'   Default \code{TRUE}.
 #' @param smoothPercentileWidth Width of the rolling mean window for smoothing.
@@ -71,8 +75,9 @@
 #'   are still shown. Default \code{FALSE}.
 #'
 #' @return Invisibly returns the path to the climatology NetCDF
-#'   (\code{paste0(name, "_clim.nc")}), or the paths when \code{name} is a vector. Use \code{\link{hw3_export}} to read it
-#'   into a \code{data.frame} or export it to CSV/RDS/Parquet.
+#'   (\code{paste0(name, "_clim.nc")}), or the paths when \code{name} is a
+#'   vector. Use \code{\link{hw3_export}} to read it into a \code{data.frame}
+#'   or export it to CSV/RDS/Parquet.
 #'
 #' @export
 #'
@@ -84,9 +89,9 @@
 #'         name = file.path(tempdir(), "cape_coast"),
 #'         climatologyPeriod = c("1982-01-01", "2011-12-31"))
 #'
-#' # Heatwave and cold-spell climatologies, reading the data once
+#' # Heatwave and cold-spell thresholds in one climatology file
 #' ts2clm3(file_in = sst_file,
-#'         name = file.path(tempdir(), c("cape_coast_p90", "cape_coast_p10")),
+#'         name = file.path(tempdir(), "cape_coast_both"),
 #'         climatologyPeriod = c("1982-01-01", "2011-12-31"),
 #'         pctile = c(90, 10))
 #' }
@@ -121,11 +126,12 @@ ts2clm3 <- function(file_in, name,
     stop("depth_range must be a numeric vector of length 2: c(min_depth, max_depth).",
          call. = FALSE)
 
-  if (length(name) == 0 || length(name) != length(pctile))
-    stop("'name' and 'pctile' must have the same length: one output name for each ",
-         "percentile.", call. = FALSE)
+  if (length(pctile) == 0 || !length(name) %in% c(1L, length(pctile)))
+    stop("Give one 'name' for all percentiles, or one for each.", call. = FALSE)
   if (anyDuplicated(name))
     stop("Each percentile needs its own 'name'.", call. = FALSE)
+  if (length(name) == 1 && anyDuplicated(pctile))
+    stop("The percentiles must differ.", call. = FALSE)
 
   file_out <- .hw3_clim_path(name)
   out_dir <- dirname(file_out)

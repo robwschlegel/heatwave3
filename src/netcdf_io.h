@@ -47,6 +47,7 @@ struct ClimData {
     std::vector<double> seas;   // [nlon * nlat * ndepth * 366]
     std::vector<double> thresh; // [nlon * nlat * ndepth * 366]
     std::vector<double> var;    // [nlon * nlat * ndepth * 366], may be empty
+    double pctile = NA_DOUBLE;  // of thresh; NaN when the file does not record it
 };
 
 // Per-day, per-pixel output (protoEvent / daily). Variable vectors are filled
@@ -138,18 +139,20 @@ struct WriteOpts {
 // climatology file (unchanged schema). Pass ndepth > 1 with a matching
 // `depth` coordinate (metres) to write a depth-resolved 4D climatology
 // ([lon, lat, depth, doy] data variables plus a "depth" coordinate).
+// thresh holds one threshold for each percentile in `pctile` (empty: not
+// recorded); see ClimThreshold for their names in the file.
 void write_clim_netcdf(const std::string& file_out,
                        const std::vector<double>& lon,
                        const std::vector<double>& lat,
                        int nlon, int nlat,
                        const std::vector<double>& seas,
-                       const std::vector<double>& thresh,
+                       const std::vector<const std::vector<double>*>& thresh,
                        const std::vector<double>& var,
                        bool has_var,
                        const std::string& source_file,
                        const std::string& clim_period_start,
                        const std::string& clim_period_end,
-                       double pctile,
+                       const std::vector<double>& pctile,
                        int windowHalfWidth,
                        int smoothPercentileWidth,
                        const std::string& temp_units,
@@ -177,13 +180,25 @@ void write_event_netcdf(const std::string& file_out,
                         bool southHemisphere,
                         const std::string& temp_units,
                         const std::vector<double>& event_depth = {},
-                        const WriteOpts& wo = WriteOpts());
+                        const WriteOpts& wo = WriteOpts(),
+                        double pctile = NA_DOUBLE);
 
 // Reads the lon/lat window of `region` (the whole grid by default; time and
 // depth fields are ignored). Throws if seas/thresh/var are not stored as
-// [lon, lat, doy] or [lon, lat, depth, doy].
+// [lon, lat, doy] or [lon, lat, depth, doy]. `pctile` chooses the threshold;
+// NaN takes the only one, and throws if the file holds several.
 ClimData read_clim_netcdf(const std::string& clim_file,
-                          const SubsetSpec& region = SubsetSpec());
+                          const SubsetSpec& region = SubsetSpec(),
+                          double pctile = NA_DOUBLE);
+
+// The threshold variables of a climatology file, in file order: one called
+// "thresh", or several called "thresh_p<pctile>", each with a "pctile"
+// attribute. pctile is NaN when the file does not record it.
+struct ClimThreshold {
+    std::string name;
+    double pctile;
+};
+std::vector<ClimThreshold> clim_thresholds(const std::string& clim_file);
 
 EventData read_event_netcdf(const std::string& event_file);
 

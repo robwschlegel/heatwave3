@@ -28,6 +28,9 @@
 #'   on the most intense event.
 #' @param coldSpells Logical. Render cold-spell (blue) or heatwave (red)
 #'   flames? Default \code{FALSE}.
+#' @param pctile Percentile of the threshold to plot. Needed only when
+#'   \code{clim_file} holds several (see \code{\link{ts2clm3}}); \code{NULL}
+#'   (the default) uses the only one.
 #'
 #' @return A ggplot object that can be further customised with the
 #'   standard \code{+} operator.
@@ -53,13 +56,14 @@ event_line3 <- function(sst_file, clim_file, lon, lat,
                         spread = 150,
                         metric = "intensity_cumulative",
                         event_file = NULL,
-                        coldSpells = FALSE) {
+                        coldSpells = FALSE,
+                        pctile = NULL) {
   .need_ggplot2()
 
   eps <- 0.01
   vn <- if (is.null(var_name)) "" else var_name
 
-  cd <- hw3_read_clim_nc(clim_file)
+  cd <- hw3_read_clim_nc(clim_file, if (is.null(pctile)) NA_real_ else pctile)
   lon_idx <- which.min(abs(cd$lon - lon))
   lat_idx <- which.min(abs(cd$lat - lat))
   ndepth <- max(1L, cd$ndepth)

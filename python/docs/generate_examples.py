@@ -68,10 +68,10 @@ ax.legend(title="rank")
 save_fig(ax, "blob_area")
 
 # multiple-percentiles.md
-stems = [os.path.join(os.path.dirname(stem), f"demo_{p}") for p in ("p90", "p10")]
-hw3.ts2clm3(sst_file, stems, ("1982-01-01", "2011-12-31"), pctile=[90, 10], quiet=True)
-mhw = hw3.detect_event3(sst_file, stems[0], quiet=True)
-mcs = hw3.detect_event3(sst_file, stems[1], coldSpells=True, quiet=True)
+both = os.path.join(os.path.dirname(stem), "demo_both")
+clim = hw3.ts2clm3(sst_file, both, ("1982-01-01", "2011-12-31"), pctile=[90, 10], quiet=True)
+mhw, mcs = hw3.detect_event3(sst_file, [both + "_mhw", both + "_mcs"], clim_file=clim,
+                             pctile=[90, 10], coldSpells=[False, True], quiet=True)
 heatwaves = hw3.hw3_export(mhw["events"])
 coldspells = hw3.hw3_export(mcs["events"])
 save_text("percentiles", pd.DataFrame({

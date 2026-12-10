@@ -138,12 +138,23 @@ def hw3_export(file, file_out=None, vars=None, lon_range=None, lat_range=None,
 
 def read_product_df(file: str, product: str) -> pd.DataFrame:
     if product == "climatology":
-        return clim_df(_core.hw3_read_clim_nc(file))
+        return clim_df(_read_clim_all(file))
     if product == "events":
         return event_df(_core.hw3_read_event_nc(file))
     if product in ("daily", "protoevents"):
         return daily_df(_core.hw3_read_daily_nc(file))
     raise ValueError(f"Unrecognised product: {product}")
+
+
+def _read_clim_all(file):
+    """The climatology with every threshold: "thresholds" maps variable names
+    ("thresh", or "thresh_p90", "thresh_p10", ...) to values."""
+    names = list(_core.hw3_clim_thresholds(file).items())
+    cd = _core.hw3_read_clim_nc(file, names[0][1])
+    cd["thresholds"] = {name: cd["thresh"] if i == 0
+                        else _core.hw3_read_clim_nc(file, p)["thresh"]
+                        for i, (name, p) in enumerate(names)}
+    return cd
 
 
 def _product_to_chunktype(product: str) -> str:
@@ -220,7 +231,7 @@ def _read_event_subset_df(file, vars=None, lon_range=None, lat_range=None,
 
 def _iterate_chunks(file: str, ctype: str, chunk_size: int):
     if ctype == "clim":
-        cd = _core.hw3_read_clim_nc(file)
+        cd = _read_clim_all(file)
         npix = cd["nlon"] * cd["nlat"] * max(1, cd["ndepth"])
         step = max(1, chunk_size // cd["ndoy"])
         for start in range(0, npix, step):
@@ -332,7 +343,8 @@ def _print_stats(df: pd.DataFrame, product: str) -> None:
         vp = df.loc[np.isfinite(df["seas"]), ["lon", "lat"]].drop_duplicates()
         print(f"  ocean pixels (valid climatology): {len(vp)}")
         print(f"  seas:   {fmt(rng(df['seas']))}")
-        print(f"  thresh: {fmt(rng(df['thresh']))}")
+        for v in df.columns[df.columns.str.startswith("thresh")]:
+            print(f"  {v}: {fmt(rng(df[v]))}")
     elif product == "events":
         print(f"  events: {len(df)}   pixels with events: "
               f"{len(df[['lon', 'lat']].drop_duplicates())}")

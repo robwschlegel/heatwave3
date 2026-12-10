@@ -313,9 +313,20 @@ hw3_export <- function(file, file_out = NULL, vars = NULL,
 
 # Internal helper: read climatology NetCDF into a long data.frame
 .read_clim_df <- function(clim_file) {
-  cd <- hw3_read_clim_nc(clim_file)
+  cd <- .read_clim_all(clim_file)
   ndepth <- max(1L, cd$ndepth)
   .clim_df_from_pixels(cd, seq_len(cd$nlon * cd$nlat * ndepth))
+}
+
+# The climatology with every threshold: 'thresholds' is a list named by variable
+# ("thresh", or "thresh_p90", "thresh_p10", ...).
+.read_clim_all <- function(clim_file) {
+  pct <- hw3_clim_thresholds(clim_file)
+  cd <- hw3_read_clim_nc(clim_file, pct[[1]])
+  cd$thresholds <- c(list(cd$thresh),
+                     lapply(pct[-1], function(p) hw3_read_clim_nc(clim_file, p)$thresh))
+  names(cd$thresholds) <- names(pct)
+  cd
 }
 
 # pixel = (ilon * nlat + ilat) * ndepth + idepth (0-based), matching the C++
@@ -346,9 +357,9 @@ hw3_export <- function(file, file_out = NULL, vars = NULL,
       lat = cd$lat[ilat],
       doy = seq_len(ndoy),
       seas = cd$seas[idx],
-      thresh = cd$thresh[idx],
       stringsAsFactors = FALSE
     )
+    for (v in names(cd$thresholds)) df[[v]] <- cd$thresholds[[v]][idx]
     if (has_depth) df$depth <- cd$depth[idepth + 1L]
     rows[[i]] <- df
   }
@@ -422,7 +433,7 @@ hw3_export <- function(file, file_out = NULL, vars = NULL,
 
 .iterate_hw3_chunks <- function(nc_file, type, chunk_size, callback) {
   if (type == "clim") {
-    cd <- hw3_read_clim_nc(nc_file)
+    cd <- .read_clim_all(nc_file)
     npixels <- cd$nlon * cd$nlat * max(1L, cd$ndepth)
     pixels_per_chunk <- max(1L, floor(chunk_size / cd$ndoy))
     for (start in seq.int(1L, npixels, by = pixels_per_chunk)) {
@@ -562,7 +573,9 @@ hw3_export <- function(file, file_out = NULL, vars = NULL,
     vp <- unique(df[is.finite(df$seas), c("lon", "lat")])
     cat("  ocean pixels (valid climatology): ", nrow(vp), "\n", sep = "")
     cat("  seas:   ", fmt(rng(df$seas)), "\n", sep = "")
-    cat("  thresh: ", fmt(rng(df$thresh)), "\n", sep = "")
+    for (v in grep("^thresh", names(df), value = TRUE)) {
+      cat("  ", v, ": ", fmt(rng(df[[v]])), "\n", sep = "")
+    }
   } else if (product == "events") {
     cat("  events: ", nrow(df), "   pixels with events: ",
         nrow(unique(df[, c("lon", "lat")])), "\n", sep = "")

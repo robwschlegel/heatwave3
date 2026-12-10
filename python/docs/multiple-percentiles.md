@@ -1,18 +1,15 @@
 # Several percentiles in one run
 
 Heatwaves are usually detected against the 90th percentile and cold-spells
-against the 10th. {func}`~heatwave3.ts2clm3` computes both thresholds (or any
-others) in one run: give `pctile` a list, and `name` a list of output names,
-one for each percentile.
-
-The data are read, and the seasonal climatology computed, only once, so two
-percentiles take about as long as one. On 26,596 pixels with 30 years of daily
-data and 8 threads, one run for both took 6.8 s and two separate runs 13.2 s.
-This needs heatwave3 1.6.2 or later.
+against the 10th. This page finds both (or uses any other set of percentiles)
+while reading the data as few times as possible. It needs heatwave3 1.6.3 or
+later.
 
 The example uses the same test file as [Getting started](getting-started.md).
 
-## 1. Compute the climatologies
+## 1. Compute the climatology
+
+Give {func}`~heatwave3.ts2clm3` a list of percentiles:
 
 ```python
 import heatwave3 as hw3
@@ -20,31 +17,34 @@ import heatwave3 as hw3
 sst_file = "inst/extdata/sst_test.nc"
 
 hw3.ts2clm3(sst_file,
-            name=["demo_p90", "demo_p10"],
+            name="demo",
             climatologyPeriod=("1982-01-01", "2011-12-31"),
             pctile=[90, 10])
 ```
 
-The names and percentiles are matched by position, so this writes two files:
+This writes one file, `demo_clim.nc`, with a threshold for each percentile:
 
-| File | Percentile | Used to detect |
+| Variable | Content | Used to detect |
 |---|---|---|
-| `demo_p90_clim.nc` | 90th | heatwaves |
-| `demo_p10_clim.nc` | 10th | cold-spells |
-
-Each file is identical to the one a separate run would write. The seasonal
-climatology (`seas`) is the same in both, and only the threshold (`thresh`)
-differs.
+| `seas` | seasonal climatology | both |
+| `thresh_p90` | 90th percentile | heatwaves |
+| `thresh_p10` | 10th percentile | cold-spells |
 
 ## 2. Detect the events
 
-Detection still takes one percentile at a time. With the same names as in
-step 1, {func}`~heatwave3.detect_event3` finds each climatology by itself:
+Give {func}`~heatwave3.detect_event3` a list of names, with a percentile and a
+`coldSpells` setting for each. The lists are matched by position:
 
 ```python
-mhw = hw3.detect_event3(sst_file, "demo_p90")
-mcs = hw3.detect_event3(sst_file, "demo_p10", coldSpells=True)
+mhw, mcs = hw3.detect_event3(sst_file,
+                             name=["demo_mhw", "demo_mcs"],
+                             clim_file="demo_clim.nc",
+                             pctile=[90, 10],
+                             coldSpells=[False, True])
 ```
+
+This writes `demo_mhw_events.nc` and `demo_mcs_events.nc`. All other arguments
+apply to every analysis.
 
 ```{important}
 Set `coldSpells=True` for low percentiles. Without it, `detect_event3()`
@@ -72,28 +72,45 @@ pd.DataFrame({
 :language: text
 ```
 
-## More than two percentiles
+## Everything in one call
 
-The lists can be any length. For example, to compare increasingly strict
-heatwave thresholds:
+{func}`~heatwave3.detect3` does steps 1 and 2 from a single read:
 
 ```python
-pctiles = [90, 95, 99]
-names = [f"demo_p{p}" for p in pctiles]
-
-hw3.ts2clm3(sst_file, names, ("1982-01-01", "2011-12-31"),
-            pctile=pctiles)
-for name in names:
-    hw3.detect_event3(sst_file, name)
+mhw, mcs = hw3.detect3(sst_file,
+                       name=["demo_mhw", "demo_mcs"],
+                       climatologyPeriod=("1982-01-01", "2011-12-31"),
+                       pctile=[90, 10],
+                       coldSpells=[False, True])
 ```
+
+The events are the same. The climatology goes to one file for each name
+(`demo_mhw_clim.nc` and `demo_mcs_clim.nc`) instead of one shared file.
+
+## How much faster is it?
+
+On 26,596 pixels with 30 years of daily data and 8 threads, heatwaves and
+cold-spells with their categories took:
+
+| Method | Reads of the data | Time |
+|---|---|---|
+| Two climatologies, then two detections | 3 | 12 s |
+| Steps 1 and 2 above | 2 | 10 s |
+| `detect3()` | 1 | 9 s |
+
+The gain is larger when the files are slow to read, as on a network disk. The
+shared climatology file was 35 MB, against 47 MB for two files.
 
 ## Good to know
 
-- `name` and `pctile` must have the same length, and each name must be
-  different; otherwise `ts2clm3()` stops before reading any data.
-- All other arguments (region, baseline period, smoothing and so on) apply to
-  every percentile.
-- {func}`~heatwave3.detect3` takes only one name and one percentile. For
-  several, use `ts2clm3()` then `detect_event3()`, as above.
-- In R, use vectors instead of lists: `name = c("demo_p90", "demo_p10")` and
-  `pctile = c(90, 10)`.
+- The results are identical to those of separate runs.
+- A file with several thresholds needs `pctile` in `detect_event3()`,
+  {func}`~heatwave3.detect_blob3` and {func}`~heatwave3.event_line3`; without
+  it they stop and list the percentiles available. With a single threshold
+  nothing changes.
+- The events file records its percentile, so {func}`~heatwave3.category3` and
+  {func}`~heatwave3.category_daily3` use the right threshold by themselves.
+- To give each percentile its own climatology file, pass `ts2clm3()` a list of
+  names, one for each.
+- In R, use vectors instead of lists: `pctile = c(90, 10)` and
+  `coldSpells = c(FALSE, TRUE)`.

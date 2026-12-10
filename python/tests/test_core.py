@@ -36,7 +36,7 @@ def test_climatology_and_events_round_trip(tmp_path):
     assert cd["seas"].shape == (cd["nlon"] * cd["nlat"] * 366,)
     assert np.isfinite(cd["thresh"]).any()
 
-    _core.hw3_detect_events(str(SST), clim, events, "", category=True)
+    _core.hw3_detect_events(str(SST), [clim], [events], "", category=True)
     ed = _core.hw3_read_event_nc(events)
     assert ed["nevents"] > 0
     assert (ed["duration"] >= 5).all()

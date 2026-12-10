@@ -103,7 +103,12 @@ exceedance3 <- function(file_in, file_out, threshold,
     threshClim2_file = "",
     threshClim2_var_name = "",
     daily_file = "",
-    proto_file = ""
+    proto_file = "",
+    slim = FALSE,
+    lon_range = NULL,
+    lat_range = NULL,
+    time_range = NULL,
+    pctile = NA_real_
   )
 
   invisible(file_out)

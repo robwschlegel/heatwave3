@@ -47,7 +47,10 @@ detect3(
 \item{name}{Output base name (a path stem) shared by both stages. Produces
 \code{paste0(name, "_clim.nc")} and \code{paste0(name, "_events.nc")} (plus
 the per-day products; see \code{daily} and \code{protoEvent}). The
-directory must exist.}
+directory must exist. A vector of names runs several analyses from the one
+read, with one \code{pctile} for each, e.g.
+\code{name = c("mhw", "mcs"), pctile = c(90, 10),
+coldSpells = c(FALSE, TRUE)}; each gets its own climatology file.}
 
 \item{climatologyPeriod}{Character vector of length 2 with start and end
 dates of the baseline period, for example \code{c("1991-01-01", "2020-12-31")}.}
@@ -77,7 +80,7 @@ dimension the same way the climatology and event files do.}
 \item{windowHalfWidth}{Half-width of climatology window. Default \code{5}.}
 
 \item{pctile}{Percentile for threshold. Default \code{90} (heatwaves);
-use \code{10} for cold-spells.}
+use \code{10} for cold-spells. A vector with several \code{name}s.}
 
 \item{smoothPercentile}{Apply rolling mean smoothing? Default \code{TRUE}.}
 
@@ -104,7 +107,8 @@ event detection. See \code{\link{detect_event3}}.}
 \item{threshClim2_var_name}{Name of the \code{threshClim2} variable. If
 \code{NULL}, it is auto-detected.}
 
-\item{coldSpells}{Detect cold-spells? Default \code{FALSE}.}
+\item{coldSpells}{Detect cold-spells? Default \code{FALSE}. May be a vector, one
+for each \code{name}.}
 
 \item{category}{Logical. Compute Hobday et al. (2018) severity categories
 inline? Default \code{FALSE}.}
@@ -146,13 +150,15 @@ still shown. Default \code{FALSE}.}
 \value{
 Invisibly returns a named character vector of the NetCDF files
 written (\code{clim} plus a subset of \code{events}, \code{daily},
-\code{protoevents}). Use \code{\link{hw3_export}} to read or export any of
+\code{protoevents}), or a list of these, one for each \code{name}, when
+there are several. Use \code{\link{hw3_export}} to read or export any of
 them.
 }
 \description{
 The primary entry point for \code{heatwave3}. Runs
 \code{\link{ts2clm3}} followed by \code{\link{detect_event3}} in a
-single call, with optional inline category computation.
+single call, reading the input only once, with optional inline category
+computation.
 }
 \examples{
 \donttest{

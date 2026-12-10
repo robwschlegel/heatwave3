@@ -168,7 +168,7 @@ def geom_lolli3(x, y, ax=None, data=None, color=_GREY35, size=1.0, **kwargs):
 
 def event_line3(sst_file, clim_file, lon, lat, depth=None, var_name=None, start_date=None,
                 end_date=None, spread=150, metric="intensity_cumulative", event_file=None,
-                coldSpells=False, ax=None):
+                coldSpells=False, ax=None, pctile=None):
     """Temperature, climatology and threshold at one pixel, with event flames.
 
     Parameters
@@ -199,6 +199,9 @@ def event_line3(sst_file, clim_file, lon, lat, depth=None, var_name=None, start_
         Fill below the threshold, in blue, for cold-spells.
     ax : matplotlib Axes, optional
         Axes to draw on (Python only); a new figure is created otherwise.
+    pctile : float, optional
+        Percentile of the threshold to plot. Needed only when ``clim_file``
+        holds several (see :func:`ts2clm3`); ``None`` uses the only one.
 
     Returns
     -------
@@ -208,7 +211,7 @@ def event_line3(sst_file, clim_file, lon, lat, depth=None, var_name=None, start_
     eps = 0.01
     tmp_dir = local_dir(clim_file, event_file, sst_file)
     with clim_input(os.fspath(clim_file), tmp_dir) as f:
-        cd = _core.hw3_read_clim_nc(f)
+        cd = _core.hw3_read_clim_nc(f, np.nan if pctile is None else float(pctile))
     lon_idx = int(np.argmin(np.abs(cd["lon"] - lon)))
     lat_idx = int(np.argmin(np.abs(cd["lat"] - lat)))
     ndepth = max(1, cd["ndepth"])

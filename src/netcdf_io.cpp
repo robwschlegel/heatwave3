@@ -720,13 +720,13 @@ void write_clim_netcdf(const std::string& file_out,
                        const std::vector<double>& lat,
                        int nlon, int nlat,
                        const std::vector<double>& seas,
-                       const std::vector<double>& thresh,
+                       const std::vector<const std::vector<double>*>& thresh,
                        const std::vector<double>& var,
                        bool has_var,
                        const std::string& source_file,
                        const std::string& clim_period_start,
                        const std::string& clim_period_end,
-                       double pctile,
+                       const std::vector<double>& pctile,
                        int windowHalfWidth,
                        int smoothPercentileWidth,
                        const std::string& temp_units,
@@ -780,19 +780,37 @@ void write_clim_netcdf(const std::string& file_out,
     int* dims_data = has_depth ? dims4 : dims3;
     int var_varid;
     Packed p_seas = pack_exact(seas.data(), seas.size());
-    Packed p_thresh = pack_exact(thresh.data(), thresh.size());
     Packed p_var = has_var ? pack_exact(var.data(), var.size()) : Packed();
     int seas_varid = def_real_var(ncid, "seas", ndims_data, dims_data, p_seas);
-    int thresh_varid = def_real_var(ncid, "thresh", ndims_data, dims_data, p_thresh);
 
     nc_put_att_str(ncid, seas_varid, "long_name", "seasonal climatology");
     nc_put_att_text(ncid, seas_varid, "units", temp_units.size(), temp_units.c_str());
-    nc_put_att_str(ncid, thresh_varid, "long_name", "threshold climatology");
-    nc_put_att_text(ncid, thresh_varid, "units", temp_units.size(), temp_units.c_str());
+
+    // One threshold is "thresh"; several are "thresh_p90", "thresh_p10", ...,
+    // each recording its percentile
+    std::vector<std::string> thresh_names;
+    std::vector<Packed> p_thresh;
+    std::vector<int> thresh_varids;
+    for (size_t k = 0; k < thresh.size(); ++k) {
+        std::string name = "thresh";
+        if (thresh.size() > 1) {
+            char num[32];
+            snprintf(num, sizeof(num), "_p%.10g", pctile[k]);
+            name += num;
+        }
+        thresh_names.push_back(name);
+        p_thresh.push_back(pack_exact(thresh[k]->data(), thresh[k]->size()));
+        int vid = def_real_var(ncid, name.c_str(), ndims_data, dims_data, p_thresh[k]);
+        thresh_varids.push_back(vid);
+        nc_put_att_str(ncid, vid, "long_name", "threshold climatology");
+        nc_put_att_text(ncid, vid, "units", temp_units.size(), temp_units.c_str());
+        if (thresh.size() > 1)
+            nc_put_att_double(ncid, vid, "pctile", NC_DOUBLE, 1, &pctile[k]);
+    }
 
     // Enable compression
     def_deflate(ncid, seas_varid, wo);
-    def_deflate(ncid, thresh_varid, wo);
+    for (int vid : thresh_varids) def_deflate(ncid, vid, wo);
 
     if (has_var) {
         var_varid = def_real_var(ncid, "var", ndims_data, dims_data, p_var);
@@ -807,7 +825,8 @@ void write_clim_netcdf(const std::string& file_out,
                     clim_period_start.size(), clim_period_start.c_str());
     nc_put_att_text(ncid, NC_GLOBAL, "climatologyPeriod_end",
                     clim_period_end.size(), clim_period_end.c_str());
-    nc_put_att_double(ncid, NC_GLOBAL, "pctile", NC_DOUBLE, 1, &pctile);
+    if (!pctile.empty())
+        nc_put_att_double(ncid, NC_GLOBAL, "pctile", NC_DOUBLE, pctile.size(), pctile.data());
     nc_put_att_int(ncid, NC_GLOBAL, "windowHalfWidth", NC_INT, 1, &windowHalfWidth);
     nc_put_att_int(ncid, NC_GLOBAL, "smoothPercentileWidth", NC_INT, 1, &smoothPercentileWidth);
     if (has_depth_attr) {
@@ -836,8 +855,10 @@ void write_clim_netcdf(const std::string& file_out,
     // [lon][lat][doy] (3D) or [lon][lat][depth][doy] (4D). Same order in
     // both cases, so write directly with no reordering.
     std::vector<GridPut> grid = {
-        {seas_varid, real_src("seas", p_seas, seas.data())},
-        {thresh_varid, real_src("thresh", p_thresh, thresh.data())}};
+        {seas_varid, real_src("seas", p_seas, seas.data())}};
+    for (size_t k = 0; k < thresh.size(); ++k)
+        grid.push_back({thresh_varids[k],
+                        real_src(thresh_names[k].c_str(), p_thresh[k], thresh[k]->data())});
     if (has_var) grid.push_back({var_varid, real_src("var", p_var, var.data())});
     put_gridded_and_close(ncid, file_out, grid, wo);
 }
@@ -869,7 +890,66 @@ static void check_clim_dims(int ncid, int varid, const std::string& var,
         "stores it as (lon, lat, doy), or (lon, lat, depth, doy) with depth.");
 }
 
-ClimData read_clim_netcdf(const std::string& clim_file, const SubsetSpec& region) {
+// A scalar numeric attribute; NaN when absent, not numeric or not scalar
+static double att_scalar(int ncid, int varid, const char* name) {
+    nc_type type;
+    size_t len;
+    double v;
+    if (nc_inq_att(ncid, varid, name, &type, &len) != NC_NOERR || len != 1 ||
+        nc_get_att_double(ncid, varid, name, &v) != NC_NOERR) return NA_DOUBLE;
+    return v;
+}
+
+static std::vector<ClimThreshold> clim_thresholds(int ncid) {
+    std::vector<ClimThreshold> out;
+    int nvars;
+    nc_check(nc_inq_nvars(ncid, &nvars), "inq nvars");
+    for (int v = 0; v < nvars; ++v) {
+        char vn[NC_MAX_NAME + 1];
+        nc_check(nc_inq_varname(ncid, v, vn), "inq varname");
+        std::string name = vn;
+        if (name == "thresh") {
+            out.push_back({name, att_scalar(ncid, NC_GLOBAL, "pctile")});
+        } else if (name.rfind("thresh_p", 0) == 0) {
+            double p = att_scalar(ncid, v, "pctile");
+            if (!is_na(p)) out.push_back({name, p});
+        }
+    }
+    return out;
+}
+
+std::vector<ClimThreshold> clim_thresholds(const std::string& clim_file) {
+    int ncid;
+    nc_check(nc_open(clim_file.c_str(), NC_NOWRITE, &ncid), "open " + clim_file);
+    std::vector<ClimThreshold> out = clim_thresholds(ncid);
+    nc_close(ncid);
+    return out;
+}
+
+// Name of the threshold variable for `pctile` (NaN: the only one)
+static std::string choose_threshold(int ncid, double pctile, const std::string& file) {
+    std::vector<ClimThreshold> th = clim_thresholds(ncid);
+    if (th.empty())
+        throw std::runtime_error(file + " is not a heatwave3 climatology: no threshold variable.");
+    if (is_na(pctile) && th.size() == 1) return th[0].name;
+    std::string have;
+    for (const auto& t : th) {
+        if (t.pctile == pctile) return t.name;
+        char num[32];
+        snprintf(num, sizeof(num), "%.10g", t.pctile);
+        have += (have.empty() ? "" : ", ") + (is_na(t.pctile) ? "not recorded" : std::string(num));
+    }
+    if (is_na(pctile))
+        throw std::runtime_error(file + " holds several thresholds (pctile = " + have +
+                                 "): choose one with 'pctile'.");
+    char num[32];
+    snprintf(num, sizeof(num), "%.10g", pctile);
+    throw std::runtime_error(file + " has no threshold for pctile = " + num +
+                             " (available: " + have + ").");
+}
+
+ClimData read_clim_netcdf(const std::string& clim_file, const SubsetSpec& region,
+                          double pctile) {
     ClimData cd;
     int ncid;
     nc_check(nc_open(clim_file.c_str(), NC_NOWRITE, &ncid), "open " + clim_file);
@@ -878,7 +958,16 @@ ClimData read_clim_netcdf(const std::string& clim_file, const SubsetSpec& region
     nc_check(nc_inq_varid(ncid, "lon", &lon_varid), "inq lon");
     nc_check(nc_inq_varid(ncid, "lat", &lat_varid), "inq lat");
     nc_check(nc_inq_varid(ncid, "seas", &seas_varid), "inq seas");
-    nc_check(nc_inq_varid(ncid, "thresh", &thresh_varid), "inq thresh");
+    std::string thresh_name;
+    try {
+        thresh_name = choose_threshold(ncid, pctile, clim_file);
+    } catch (...) {
+        nc_close(ncid);
+        throw;
+    }
+    nc_check(nc_inq_varid(ncid, thresh_name.c_str(), &thresh_varid), "inq " + thresh_name);
+    for (const auto& t : clim_thresholds(ncid))
+        if (t.name == thresh_name) cd.pctile = t.pctile;
 
     int lon_dimid, lat_dimid, doy_dimid;
     nc_check(nc_inq_dimid(ncid, "lon", &lon_dimid), "inq dim lon");
@@ -943,7 +1032,7 @@ ClimData read_clim_netcdf(const std::string& clim_file, const SubsetSpec& region
     start.push_back(0);
     count.push_back(ndoy);
     check_clim_dims(ncid, seas_varid, "seas", want, clim_file);
-    check_clim_dims(ncid, thresh_varid, "thresh", want, clim_file);
+    check_clim_dims(ncid, thresh_varid, thresh_name, want, clim_file);
 
     size_t total = lon_count * lat_count * static_cast<size_t>(cd.ndepth) * ndoy;
     cd.seas.resize(total);
@@ -951,7 +1040,7 @@ ClimData read_clim_netcdf(const std::string& clim_file, const SubsetSpec& region
     get_real(ncid, seas_varid, start.data(), count.data(), cd.seas.data(), total,
              Unpack::DECIMAL, "get seas");
     get_real(ncid, thresh_varid, start.data(), count.data(), cd.thresh.data(), total,
-             Unpack::DECIMAL, "get thresh");
+             Unpack::DECIMAL, "get " + thresh_name);
 
     // Check for var
     int var_varid;
@@ -1058,6 +1147,8 @@ EventData read_event_netcdf(const std::string& event_file) {
         ed.ref_date_jd = 0;
     }
 
+    ed.pctile = att_scalar(ncid, NC_GLOBAL, "pctile");
+
     nc_close(ncid);
     return ed;
 }
@@ -1081,7 +1172,8 @@ void write_event_netcdf(const std::string& file_out,
                         bool southHemisphere,
                         const std::string& temp_units,
                         const std::vector<double>& event_depth,
-                        const WriteOpts& wo) {
+                        const WriteOpts& wo,
+                        double pctile) {
     int ncid;
     nc_check(nc_create(file_out.c_str(), NC_NETCDF4 | NC_CLOBBER, &ncid),
              "create " + file_out);
@@ -1208,6 +1300,7 @@ void write_event_netcdf(const std::string& file_out,
     nc_put_att_int(ncid, NC_GLOBAL, "maxGap", NC_INT, 1, &maxGap);
     int cs = coldSpells ? 1 : 0;
     nc_put_att_int(ncid, NC_GLOBAL, "coldSpells", NC_INT, 1, &cs);
+    if (!is_na(pctile)) nc_put_att_double(ncid, NC_GLOBAL, "pctile", NC_DOUBLE, 1, &pctile);
     const char* conv = "CF-1.8";
     nc_put_att_text(ncid, NC_GLOBAL, "Conventions", 6, conv);
     const char* created_by = "heatwave3";
@@ -1521,8 +1614,11 @@ SubsetResult read_subset_netcdf(const std::string& file,
     }
 
     // Candidate data variables per product (read those that are present).
+    std::vector<std::string> clim_vars = {"seas"};
+    if (is_clim) for (const auto& t : clim_thresholds(ncid)) clim_vars.push_back(t.name);
+    clim_vars.push_back("var");
     std::vector<std::string> avail = is_clim
-        ? std::vector<std::string>{"seas", "thresh", "var"}
+        ? clim_vars
         : std::vector<std::string>{"temp", "seas", "thresh", "intensity",
                                     "threshCriterion", "durationCriterion",
                                     "event", "event_no", "category"};

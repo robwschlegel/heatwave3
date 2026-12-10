@@ -18,7 +18,8 @@
     "spread": "150",
     "metric": "\"intensity_cumulative\"",
     "event_file": "NULL",
-    "coldSpells": "FALSE"
+    "coldSpells": "FALSE",
+    "pctile": "NULL"
   },
   "category3": {
     "event_file": "<required>",
@@ -115,7 +116,8 @@
     "n_threads": "NULL",
     "compression": "1L",
     "skip_bad_files": "FALSE",
-    "quiet": "FALSE"
+    "quiet": "FALSE",
+    "pctile": "NULL"
   },
   "block_average3": {
     "event_file": "<required>"
@@ -209,6 +211,7 @@
     "coldSpells": "FALSE",
     "return": "c(\"event\", \"daily\")",
     "skip_bad_files": "FALSE",
-    "connectivity": "6L"
+    "connectivity": "6L",
+    "pctile": "NULL"
   }
 }

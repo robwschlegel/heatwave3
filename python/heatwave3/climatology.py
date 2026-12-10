@@ -36,8 +36,9 @@ def ts2clm3(file_in, name, climatologyPeriod, lon_range=None, lat_range=None,
         ordered from the surface down, so ``depth=0`` is the surface.
     name : str, path-like, or list of these
         Output path stem; the climatology is written to ``<name>_clim.nc``.
-        The directory must exist. For several percentiles at once, a list
-        with one name per ``pctile``.
+        The directory must exist. For several percentiles (see ``pctile``),
+        one name puts them all in one file, and a list with one name per
+        percentile gives each its own file.
     climatologyPeriod : (start, end) dates
         Base period, e.g. ``("1982-01-01", "2011-12-31")``.
     lon_range, lat_range : (min, max), optional
@@ -57,9 +58,11 @@ def ts2clm3(file_in, name, climatologyPeriod, lon_range=None, lat_range=None,
         Half-width (days) of the window pooled around each day-of-year.
     pctile : float or list of float
         Threshold percentile (90 for heatwaves, 10 for cold-spells). May be
-        a list, e.g. ``[90, 10]``, with one ``name`` for each: the data are
-        then read, and the seasonal climatology computed, only once, so
-        several percentiles take about as long as one.
+        a list, e.g. ``[90, 10]``: the data are then read, and the seasonal
+        climatology computed, only once, so several percentiles take about
+        as long as one. With one ``name``, the file holds one ``seas`` and a
+        threshold for each percentile (``thresh_p90``, ``thresh_p10``), and
+        :func:`detect_event3` needs its ``pctile`` argument to choose one.
     smoothPercentile : bool
         Smooth seas and thresh with a circular moving average?
     smoothPercentileWidth : int
@@ -109,11 +112,12 @@ def ts2clm3(file_in, name, climatologyPeriod, lon_range=None, lat_range=None,
     single = isinstance(name, (str, os.PathLike))
     files_out = [clim_path(n) for n in ([name] if single else name)]
     pctiles = [float(p) for p in np.atleast_1d(pctile)]
-    if not files_out or len(files_out) != len(pctiles):
-        raise ValueError("'name' and 'pctile' must have the same length: one output name "
-                         "for each percentile.")
+    if not pctiles or len(files_out) not in (1, len(pctiles)):
+        raise ValueError("Give one 'name' for all percentiles, or one for each.")
     if len(set(files_out)) != len(files_out):
         raise ValueError("Each percentile needs its own 'name'.")
+    if len(files_out) == 1 and len(set(pctiles)) != len(pctiles):
+        raise ValueError("The percentiles must differ.")
     for f in files_out:
         check_out_dir(f)
     check_zarr_out(zarr_out)

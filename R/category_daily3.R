@@ -26,6 +26,7 @@
 #'   files covering \code{time_range} should be passed for a directory/vector.
 #'   The variable is auto-detected unless \code{var_name} is given.
 #' @param clim_file Path to the climatology NetCDF from \code{\link{ts2clm3}}.
+#'   If it holds several thresholds, the one the events were detected with is used.
 #' @param event_file Path to the events NetCDF from \code{\link{detect_event3}}.
 #' @param time_range Character vector of length 2, \code{c(start, end)} dates,
 #'   for example \code{c("2026-05-10", "2026-05-20")}.

@@ -16,7 +16,8 @@ event_line3(
   spread = 150,
   metric = "intensity_cumulative",
   event_file = NULL,
-  coldSpells = FALSE
+  coldSpells = FALSE,
+  pctile = NULL
 )
 }
 \arguments{
@@ -53,6 +54,10 @@ on the most intense event.}
 
 \item{coldSpells}{Logical. Render cold-spell (blue) or heatwave (red)
 flames? Default \code{FALSE}.}
+
+\item{pctile}{Percentile of the threshold to plot. Needed only when
+\code{clim_file} holds several (see \code{\link{ts2clm3}}); \code{NULL}
+(the default) uses the only one.}
 }
 \value{
 A ggplot object that can be further customised with the

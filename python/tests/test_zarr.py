@@ -499,3 +499,15 @@ def test_zarr_output_errors(products, tmp_path):
     with pytest.raises(FileNotFoundError, match="zarr_out"):
         hw3.ts2clm3(SST, tmp_path / "e", CP, quiet=True, zarr_out=tmp_path / "missing")
     assert not os.path.exists(tmp_path / "e_clim.nc")
+
+
+def test_several_thresholds_as_zarr(tmp_path):
+    clim = hw3.ts2clm3(SST, tmp_path / "c", CP, pctile=[90, 10], quiet=True, zarr_out=tmp_path)
+    store = tmp_path / "c_clim.zarr"
+    kw = dict(pctile=[90, 10], coldSpells=[False, True], quiet=True, n_threads=1)
+    a = hw3.detect_event3(SST, [tmp_path / "a1", tmp_path / "a2"], clim, **kw)
+    b = hw3.detect_event3(SST, [tmp_path / "b1", tmp_path / "b2"], store, **kw)
+    for x, y in zip(a, b):
+        pd.testing.assert_frame_equal(hw3.hw3_export(x["events"]), hw3.hw3_export(y["events"]),
+                                      check_exact=True)
+    no_temp_files(tmp_path)

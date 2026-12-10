@@ -11,11 +11,10 @@ import numpy as np
 
 from . import _core
 from ._utils import (check_out_dir, choose, clim_path, compression_level, daily_path, date_strings,
-                     events_path, is_multi, list_nc, nthreads, pair, proto_path, quiet_core,
-                     resolve_input)
+                     events_path, int_or_zero, is_multi, list_nc, nthreads, pair, proto_path,
+                     quiet_core, resolve_input)
 from ._zarr import (check_zarr_out, clim_extent, clim_input, is_zarr, nc_input, set_source,
                     zarr_copies)
-from .climatology import ts2clm3
 from .export import console_summary
 
 
@@ -24,7 +23,7 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
                   threshClim2=None, threshClim2_var_name=None, coldSpells=False,
                   category=False, hemisphere="south", roundRes=4, daily="none",
                   slim=False, protoEvent=False, n_threads=None, compression=1,
-                  skip_bad_files=False, quiet=False, zarr_out=None):
+                  skip_bad_files=False, quiet=False, zarr_out=None, pctile=None):
     """Detect marine heatwaves (or cold-spells) in gridded data.
 
     The gridded equivalent of ``heatwaveR::detect_event()``, using a
@@ -35,13 +34,15 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
     file_in : str, path-like, or list of these
         SST NetCDF file, directory of daily files, list of files, or a Zarr
         store (read over the climatology's extent; see :func:`ts2clm3`).
-    name : str or path-like
+    name : str, path-like, or list of these
         Output path stem. Events go to ``<name>_events.nc``; per-day products
-        to ``<name>_events_daily.nc`` and ``<name>_protoevents.nc``.
-    clim_file : str, optional
+        to ``<name>_events_daily.nc`` and ``<name>_protoevents.nc``. A list
+        runs several analyses (see Notes).
+    clim_file : str or list of str, optional
         Climatology from :func:`ts2clm3`, as NetCDF or as a Zarr store (a
         heatwave3 climatology: ``seas``/``thresh`` on lon, lat, doy and
-        optionally depth); defaults to ``<name>_clim.nc``.
+        optionally depth); defaults to ``<name>_clim.nc``. May be a list, one
+        for each ``name``.
     var_name : str, optional
         SST variable name; auto-detected when ``None``.
     lon_range, lat_range : (min, max), optional
@@ -67,8 +68,9 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
         aligned with ``file_in``; may also be a Zarr store.
     threshClim2_var_name : str, optional
         Variable name in ``threshClim2``; auto-detected when ``None``.
-    coldSpells : bool
-        Detect cold-spells instead of heatwaves.
+    coldSpells : bool or list of bool
+        Detect cold-spells instead of heatwaves. May be a list, one for each
+        ``name``.
     category : bool
         Compute Hobday et al. (2018) categories inline.
     hemisphere : {"south", "north"}
@@ -111,13 +113,30 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
         directory, which must exist, or a URL such as ``s3://bucket/run1``
         (needs ``pip install 'heatwave3[zarr]'``; ``s3://`` also needs
         ``s3fs``). The NetCDF files are kept, and returned as before.
+    pctile : float or list of float, optional
+        Percentile of the threshold to use. Needed only when ``clim_file``
+        holds several (see :func:`ts2clm3`); ``None`` uses the only one. May
+        be a list, one for each ``name``.
 
     Returns
     -------
-    dict
+    dict or list of dict
         Paths of the products written, keyed ``"events"``, ``"daily"`` and/or
-        ``"protoevents"`` (the events file is skipped when there are no events).
-        Use :func:`hw3_export` to read them.
+        ``"protoevents"`` (the events file is skipped when there are no events);
+        a list of these when ``name`` is a list. Use :func:`hw3_export` to
+        read them.
+
+    Notes
+    -----
+    Heatwaves and cold-spells (or any set of percentiles) can be detected from
+    one read of the SST. Give a ``name`` for each analysis, and ``clim_file``, ``pctile`` and ``coldSpells`` either
+    one value for all or one for each:
+
+    >>> detect_event3(sst, ["x_mhw", "x_mcs"], clim_file="x_clim.nc",
+    ...               pctile=[90, 10], coldSpells=[False, True])  # doctest: +SKIP
+
+    Every other argument applies to all analyses, and the climatologies must
+    be on the same grid. The results are identical to those of separate calls.
     """
     minDuration2 = minDuration if minDuration2 is None else minDuration2
     maxGap2 = maxGap if maxGap2 is None else maxGap2
@@ -128,20 +147,16 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
         raise ValueError("Set only one of 'protoEvent' or 'daily' (\"also\"/\"only\"); "
                          "they are mutually exclusive.")
 
+    names, single = _names(name)
     if clim_file is None:
-        clim_file = clim_path(name)
-    clim_file = os.fspath(clim_file)
-    if not is_zarr(clim_file) and not os.path.exists(clim_file):
-        raise FileNotFoundError(
-            f"Climatology file does not exist: {clim_file}. It defaults to "
-            "<name>_clim.nc; pass 'clim_file' to override.")
-    check_out_dir(events_path(name))
+        clim_file = [clim_path(n) for n in names]
+    an = _analyses(names, clim_file, pctile, coldSpells, daily, protoEvent)
+    for f in an["clim_file"]:
+        if not is_zarr(f) and not os.path.exists(f):
+            raise FileNotFoundError(
+                f"Climatology file does not exist: {f}. It defaults to "
+                "<name>_clim.nc; pass 'clim_file' to override.")
     check_zarr_out(zarr_out)
-
-    # A non-empty path tells the C++ layer to write that product; "" skips it.
-    ev_file = "" if (protoEvent or daily == "only") else events_path(name)
-    d_file = daily_path(name) if daily in ("also", "only") else ""
-    p_file = proto_path(name) if protoEvent else ""
 
     south = choose(hemisphere, ("south", "north"), "hemisphere") == "south"
     vn = "" if var_name is None else var_name
@@ -165,13 +180,14 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
         raise FileNotFoundError(f"SST file does not exist: {os.fspath(file_in)}")
     # A Zarr store is read over the climatology's extent, which the C++ then
     # matches exactly (as for any NetCDF)
-    tmp_dir = os.path.dirname(os.path.abspath(events_path(name)))
+    tmp_dir = os.path.dirname(os.path.abspath(events_path(names[0])))
     source = file_in
     with ExitStack() as stack:
-        clim_file = stack.enter_context(clim_input(clim_file, tmp_dir, lon_range, lat_range))
+        local = {f: stack.enter_context(clim_input(f, tmp_dir, lon_range, lat_range))
+                 for f in dict.fromkeys(an["clim_file"])}
         zarr_ext = {}
         if is_zarr(file_in) or is_zarr(threshClim2):
-            zarr_ext = clim_extent(clim_file)
+            zarr_ext = clim_extent(local[an["clim_file"][0]])
             zarr_ext.update({k: v for k, v in (("lon_range", lon_range),
                                                ("lat_range", lat_range)) if v is not None})
             zarr_ext["time_range"] = time_range
@@ -183,14 +199,13 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
             t2, t2_vn, _ = stack.enter_context(
                 nc_input(threshClim2, tmp_dir, threshClim2_var_name, quiet=quiet, **zarr_ext))
             thresh2 = [t2]
-        args = dict(clim_file=clim_file, events_file=ev_file, var_name=vn,
+        args = dict(_core_args(an), clim_file=[local[f] for f in an["clim_file"]], var_name=vn,
                     minDuration=int(minDuration), minDuration2=int(minDuration2),
                     joinAcrossGaps=bool(joinAcrossGaps), maxGap=int(maxGap),
-                    maxGap2=int(maxGap2), coldSpells=bool(coldSpells), roundRes=int(roundRes),
+                    maxGap2=int(maxGap2), roundRes=int(roundRes),
                     n_threads=nthreads(n_threads), compression=compression_level(compression),
                     category=bool(category), southHemisphere=south,
-                    threshClim2_var_name=t2_vn, daily_file=d_file, proto_file=p_file,
-                    slim=bool(slim), lon_range=lon_range, lat_range=lat_range)
+                    threshClim2_var_name=t2_vn, slim=bool(slim), lon_range=lon_range, lat_range=lat_range)
         with quiet_core(quiet):
             if multi:
                 _core.hw3_detect_events_multi(files, threshClim2_files=thresh2,
@@ -200,14 +215,60 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
                                         threshClim2_file="" if thresh2 is None else thresh2[0],
                                         time_range=time_range, **args)
 
-    # Report the products actually written (no events file when no events).
-    written = {k: v for k, v in (("events", ev_file), ("daily", d_file),
-                                 ("protoevents", p_file)) if v and os.path.exists(v)}
-    set_source(written.values(), source)
-    zarr_copies(written.values(), zarr_out, quiet)
-    for f in written.values():
+    return _finish(_written(an), single, source, zarr_out, quiet)
+
+
+def _names(name):
+    """The output names as a list, and whether a single one was given."""
+    single = isinstance(name, (str, os.PathLike))
+    names = [os.fspath(n) for n in ([name] if single else name)]
+    if not names or len(set(names)) != len(names):
+        raise ValueError("Each analysis needs its own 'name'.")
+    return names, single
+
+
+def _analyses(names, clim_file, pctile, coldSpells, daily, protoEvent):
+    """Settings and output paths of each analysis, as lists with one element
+    per name. A non-empty path tells the C++ layer to write that product."""
+    n = len(names)
+
+    def each(x, what):
+        x = [x] if isinstance(x, (str, os.PathLike)) or np.ndim(x) == 0 else list(x)
+        if len(x) not in (1, n):
+            raise ValueError(f"Give one '{what}' for all names, or one for each.")
+        return x * n if len(x) == 1 else x
+
+    for name in names:
+        check_out_dir(events_path(name))
+    none = [""] * n
+    return dict(
+        clim_file=[os.fspath(f) for f in each(clim_file, "clim_file")],
+        pctile=[np.nan if p is None else float(p) for p in each(pctile, "pctile")],
+        coldSpells=[bool(c) for c in each(coldSpells, "coldSpells")],
+        events=none if protoEvent or daily == "only" else [events_path(x) for x in names],
+        daily=[daily_path(x) for x in names] if daily in ("also", "only") else none,
+        protoevents=[proto_path(x) for x in names] if protoEvent else none)
+
+
+def _core_args(an):
+    return dict(clim_file=an["clim_file"], pctile=an["pctile"], coldSpells=an["coldSpells"],
+                events_file=an["events"], daily_file=an["daily"],
+                proto_file=an["protoevents"])
+
+
+def _written(an):
+    """Products written by each analysis (no events file when no events)."""
+    return [{k: an[k][i] for k in ("events", "daily", "protoevents")
+             if an[k][i] and os.path.exists(an[k][i])} for i in range(len(an["clim_file"]))]
+
+
+def _finish(written, single, source, zarr_out, quiet):
+    files = [f for w in written for f in w.values()]
+    set_source(files, source)
+    zarr_copies(files, zarr_out, quiet)
+    for f in files:
         console_summary(f, quiet=quiet)
-    return written
+    return written[0] if single else written
 
 
 def detect3(file_in, name, climatologyPeriod, var_name=None, lon_range=None,
@@ -222,51 +283,77 @@ def detect3(file_in, name, climatologyPeriod, var_name=None, lon_range=None,
     """Climatology and event detection in one call (the primary entry point).
 
     Runs :func:`ts2clm3` then :func:`detect_event3` with the same ``name``
-    stem; see those functions for the parameters (``zarr_out`` copies every
-    product written, the climatology included).
+    stem, reading the input only once; see those functions for the parameters
+    (``zarr_out`` copies every product written, the climatology included).
+
+    ``name`` may be a list, to run several analyses from the one read, with a
+    ``pctile`` for each, e.g. ``name=["mhw", "mcs"], pctile=[90, 10],
+    coldSpells=[False, True]``. Each gets its own climatology file.
 
     Returns
     -------
-    dict
-        Paths written: ``"clim"`` plus those returned by :func:`detect_event3`.
+    dict or list of dict
+        Paths written: ``"clim"`` plus those returned by :func:`detect_event3`;
+        a list of these when ``name`` is a list.
     """
     daily = choose(daily, ("none", "also", "only"), "daily")
-    if not isinstance(name, (str, os.PathLike)) or np.ndim(pctile) != 0:
-        raise ValueError("detect3() takes one 'name' and one 'pctile'. For several "
-                         "percentiles, use ts2clm3() then detect_event3().")
+    names, single = _names(name)
+    if np.size(pctile) != len(names):
+        raise ValueError("detect3() needs one 'pctile' for each 'name'.")
+    if protoEvent and daily != "none":
+        raise ValueError("Set only one of 'protoEvent' or 'daily' (\"also\"/\"only\"); "
+                         "they are mutually exclusive.")
+    if climatologyPeriod is None or len(climatologyPeriod) != 2:
+        raise ValueError("climatologyPeriod must be a character vector of length 2.")
     if slim and daily == "none":
         raise ValueError("'slim' applies to the per-day file: set daily = \"also\" or \"only\".")
     if depth is not None and depth_range is not None:
         raise ValueError("Specify only one of 'depth' or 'depth_range', not both.")
-    # A Zarr store is read once, into one temporary NetCDF for both steps
-    check_out_dir(clim_path(name))
+    minDuration2 = minDuration if minDuration2 is None else minDuration2
+    maxGap2 = maxGap if maxGap2 is None else maxGap2
+    south = choose(hemisphere, ("south", "north"), "hemisphere") == "south"
+    an = _analyses(names, [clim_path(n) for n in names], pctile, coldSpells, daily, protoEvent)
     check_zarr_out(zarr_out)
+    lon_range, lat_range = pair(lon_range, "lon_range"), pair(lat_range, "lat_range")
+    depth_range = pair(depth_range, "depth_range")
+    time_range = None if time_range is None else date_strings(time_range)
+
+    # A Zarr store is copied to a temporary NetCDF; the input is read once, for
+    # the climatology and for every detection
+    tmp_dir = os.path.dirname(os.path.abspath(an["clim_file"][0]))
+    region = (lon_range, lat_range, time_range, depth, depth_range, quiet)
     source = file_in
-    with nc_input(file_in, os.path.dirname(os.path.abspath(clim_path(name))), var_name,
-                  pair(lon_range, "lon_range"), pair(lat_range, "lat_range"),
-                  None if time_range is None else date_strings(time_range), depth,
-                  pair(depth_range, "depth_range"), quiet) as (file_in, var_name, depth):
-        clim_file = ts2clm3(file_in, name, climatologyPeriod, lon_range=lon_range,
-                            lat_range=lat_range, time_range=time_range, depth=depth,
-                            depth_range=depth_range, var_name=var_name,
-                            maxPadLength=maxPadLength, windowHalfWidth=windowHalfWidth,
-                            pctile=pctile, smoothPercentile=smoothPercentile,
-                            smoothPercentileWidth=smoothPercentileWidth, detrend=detrend,
-                            roundClm=roundClm, n_threads=n_threads, compression=compression,
-                            skip_bad_files=skip_bad_files, quiet=quiet)
-        written = detect_event3(file_in, name, clim_file=clim_file, var_name=var_name,
-                                time_range=time_range, minDuration=minDuration, minDuration2=minDuration2,
-                                joinAcrossGaps=joinAcrossGaps, maxGap=maxGap, maxGap2=maxGap2,
-                                threshClim2=threshClim2,
-                                threshClim2_var_name=threshClim2_var_name,
-                                coldSpells=coldSpells, category=category,
-                                hemisphere=hemisphere, roundRes=roundRes, daily=daily,
-                                slim=slim, protoEvent=protoEvent, n_threads=n_threads,
-                                compression=compression,
-                                skip_bad_files=skip_bad_files, quiet=quiet)
-    set_source([clim_file, *written.values()], source)
-    zarr_copies([clim_file, *written.values()], zarr_out, quiet)
-    return {"clim": clim_file, **written}
+    with ExitStack() as stack:
+        file_in, vn, level = stack.enter_context(nc_input(file_in, tmp_dir, var_name, *region))
+        files, multi = resolve_input(file_in)
+        if multi and time_range is not None:
+            raise ValueError("time_range applies to single-file input only.")
+        thresh2, t2_vn = None, threshClim2_var_name
+        if threshClim2 is not None:
+            t2, t2_vn, _ = stack.enter_context(
+                nc_input(threshClim2, tmp_dir, threshClim2_var_name, *region))
+            thresh2 = _resolve_nc_input(t2, "threshClim2")
+            if not multi and len(thresh2) > 1:
+                raise ValueError("threshClim2 may only contain multiple files when file_in is "
+                                 "also a directory or vector of files.")
+        with quiet_core(quiet):
+            _core.hw3_detect_all(
+                files=files, multi=multi, var_name=vn or "",
+                climatologyPeriod=date_strings(climatologyPeriod), lon_range=lon_range,
+                lat_range=lat_range, time_range=time_range,
+                depth=-1 if level is None else int(level), depth_range=depth_range,
+                maxPadLength=int_or_zero(maxPadLength), windowHalfWidth=int(windowHalfWidth),
+                smoothPercentile=bool(smoothPercentile),
+                smoothPercentileWidth=int(smoothPercentileWidth),
+                roundClm=int_or_zero(roundClm), detrend=bool(detrend), **_core_args(an),
+                minDuration=int(minDuration), minDuration2=int(minDuration2),
+                joinAcrossGaps=bool(joinAcrossGaps), maxGap=int(maxGap), maxGap2=int(maxGap2),
+                roundRes=int(roundRes), category=bool(category), southHemisphere=south,
+                threshClim2_files=thresh2, threshClim2_var_name=t2_vn or "", slim=bool(slim),
+                n_threads=nthreads(n_threads), compression=compression_level(compression),
+                skip_bad_files=bool(skip_bad_files))
+    written = [{"clim": c, **w} for c, w in zip(an["clim_file"], _written(an))]
+    return _finish(written, single, source, zarr_out, quiet)
 
 
 def exceedance3(file_in, file_out, threshold, var_name=None, below=False, minDuration=5,
@@ -319,9 +406,9 @@ def exceedance3(file_in, file_out, threshold, var_name=None, below=False, minDur
                 lon_range=lon_range, lat_range=lat_range, time_range=time_range,
                 depth=-1 if depth is None else int(depth))
             _core.hw3_detect_events(
-                file_in, clim_file, file_out, vn, minDuration=int(minDuration),
+                file_in, [clim_file], [file_out], vn, minDuration=int(minDuration),
                 minDuration2=int(minDuration), joinAcrossGaps=bool(joinAcrossGaps),
-                maxGap=int(maxGap), maxGap2=int(maxGap), coldSpells=bool(below),
+                maxGap=int(maxGap), maxGap2=int(maxGap), coldSpells=[bool(below)],
                 roundRes=int(roundRes), n_threads=nthreads(n_threads),
                 compression=level, category=False,
                 southHemisphere=True)

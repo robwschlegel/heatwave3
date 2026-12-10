@@ -45,7 +45,7 @@ GridData read_sst_multi(const std::vector<std::string>& files,
 struct ClimParams {
     int maxPadLength = 0;
     int windowHalfWidth = 5;
-    std::vector<double> pctile = {90};  // one output file each
+    std::vector<double> pctile = {90};
     bool smoothPercentile = true;
     int smoothPercentileWidth = 31;
     bool compute_var = false;
@@ -61,8 +61,9 @@ PixelClimResult pixel_clim(const std::vector<double>& temp,
                            const std::string& clim_end,
                            const ClimParams& p);
 
-// Each percentile of `p.pctile` goes to its own file, in the order of
-// `files_out`; the input is read, and the seasonal climatology computed, once.
+// With one file in `files_out`, every percentile of `p.pctile` goes into it;
+// with as many files as percentiles, each goes to its own, in order. The input
+// is read, and the seasonal climatology computed, once.
 void compute_clim(const std::string& file_in, const std::vector<std::string>& files_out,
                   std::string var_name,
                   const std::string& clim_start, const std::string& clim_end,
@@ -86,7 +87,7 @@ struct DetectParams {
     bool joinAcrossGaps = true;
     int maxGap = 2;
     int maxGap2 = 2;
-    bool coldSpells = false;
+    bool coldSpells = false;  // set from the Analysis when reading files
     int roundRes = 4;
     int n_threads = 1;
     bool category = false;
@@ -95,28 +96,45 @@ struct DetectParams {
     bool slim = false;    // daily file: only intensity + category
 };
 
-// Output is selected by which paths are non-empty (events_file, daily_file,
-// proto_file); an empty threshClim2 path/vector skips the secondary pass.
+// What may differ between the analyses run on one read of the SST: the
+// climatology and its threshold (pctile NaN = the only one in the file), the
+// direction, and the outputs. A product is written if its path is not empty.
+struct Analysis {
+    std::string clim_file;
+    double pctile = NA_DOUBLE;
+    bool coldSpells = false;
+    std::string events_file, daily_file, proto_file;
+};
+
+// The SST is read once, then each analysis runs in turn; their climatologies
+// must be on the same grid. An empty threshClim2 path/vector skips the
+// secondary pass.
 // `region` limits detection to a lon/lat window of the climatology and a
 // time window of the SST (single-file only); its depth fields are ignored,
 // the climatology's depth(s) are used.
-void detect_events(const std::string& file_in, const std::string& clim_file,
-                   const std::string& events_file, std::string var_name,
-                   const DetectParams& p,
+void detect_events(const std::string& file_in, const std::vector<Analysis>& analyses,
+                   std::string var_name, const DetectParams& p,
                    const std::string& threshClim2_file,
                    const std::string& threshClim2_var_name,
-                   const std::string& daily_file, const std::string& proto_file,
                    const SubsetSpec& region = SubsetSpec());
 
 void detect_events_multi(const std::vector<std::string>& files,
-                         const std::string& clim_file,
-                         const std::string& events_file, std::string var_name,
+                         const std::vector<Analysis>& analyses, std::string var_name,
                          const DetectParams& p,
                          const std::vector<std::string>& threshClim2_files,
                          const std::string& threshClim2_var_name,
                          bool skip_bad_files,
-                         const std::string& daily_file, const std::string& proto_file,
                          const SubsetSpec& region = SubsetSpec());
+
+// Climatology then detection (detect3), from one read of the SST: one file, or
+// several when `multi`. Each analysis's climatology is written to its
+// clim_file with its pctile; cp.pctile is ignored.
+void detect_all(const std::vector<std::string>& files, bool multi, std::string var_name,
+                const std::string& clim_start, const std::string& clim_end,
+                const SubsetSpec& ss, ClimParams cp, const DetectParams& p,
+                const std::vector<Analysis>& analyses,
+                const std::vector<std::string>& threshClim2_files,
+                const std::string& threshClim2_var_name, bool skip_bad_files);
 
 // ---- Per-day detection on arrays (detect_event_array3) ----
 

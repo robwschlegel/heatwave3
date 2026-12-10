@@ -70,6 +70,10 @@ pixel.
 | `thresh` | (lon, lat, doy) | degC | Threshold climatology (such as the 90th percentile) |
 | `var`    | (lon, lat, doy) | degC | Variance climatology (optional, if `var = TRUE`) |
 
+A file computed for several percentiles, e.g. `pctile = c(90, 10)` with one
+`name`, holds one threshold for each instead of `thresh`: `thresh_p90` and
+`thresh_p10`, each with its percentile in a `pctile` attribute.
+
 ### Global attributes
 
 | Attribute | Example | Description |
@@ -79,7 +83,7 @@ pixel.
 | `source_file` | /path/to/sst.nc | Input SST file |
 | `climatologyPeriod_start` | 1982-01-01 | Baseline start |
 | `climatologyPeriod_end` | 2011-12-31 | Baseline end |
-| `pctile` | 90 | Percentile used for threshold |
+| `pctile` | 90 | Percentile of the threshold (several values for several thresholds) |
 | `windowHalfWidth` | 5 | Sliding window half-width |
 | `smoothPercentileWidth` | 31 | Rolling mean smoothing width |
 
@@ -197,6 +201,7 @@ nc_close(nc)
 | `minDuration` | Minimum event duration setting |
 | `maxGap` | Maximum gap setting |
 | `coldSpells` | 0 or 1 |
+| `pctile` | Percentile of the threshold used |
 
 ## CF compliance notes
 

@@ -29,7 +29,8 @@ detect_event3(
   n_threads = NULL,
   compression = 1L,
   skip_bad_files = FALSE,
-  quiet = FALSE
+  quiet = FALSE,
+  pctile = NULL
 )
 }
 \arguments{
@@ -40,10 +41,11 @@ containing daily \code{.nc}/\code{.nc4} files.}
 \item{name}{Output base name (a path stem). Events are written to
 \code{paste0(name, "_events.nc")}; the per-day products use
 \code{"_events_daily.nc"} and \code{"_protoevents.nc"}. The directory must
-exist.}
+exist. A vector of names runs several analyses; see \emph{Several analyses}.}
 
 \item{clim_file}{Path to the climatology NetCDF from \code{\link{ts2clm3}}.
-When \code{NULL} (the default), \code{paste0(name, "_clim.nc")} is used.}
+When \code{NULL} (the default), \code{paste0(name, "_clim.nc")} is used.
+May be a vector, one for each \code{name}.}
 
 \item{var_name}{Name of the SST variable. If \code{NULL}, auto-detected.}
 
@@ -81,7 +83,7 @@ a vector of files, or a directory of daily \code{.nc}/\code{.nc4} files.}
 \code{NULL}, it is auto-detected.}
 
 \item{coldSpells}{Logical. Detect cold-spells instead of heatwaves?
-Default \code{FALSE}.}
+Default \code{FALSE}. May be a vector, one for each \code{name}.}
 
 \item{category}{Logical. Compute Hobday et al. (2018) severity categories
 (I Moderate through IV Extreme) inline during detection? Categories are
@@ -136,10 +138,15 @@ or files with mismatched grids instead of failing. Default \code{FALSE}.}
 from the computation and the post-computation summary (head, tail, and
 summary statistics of each product written)? Warnings, such as skipped
 files, are still shown. Default \code{FALSE}.}
+
+\item{pctile}{Percentile of the threshold to use. Needed only when
+\code{clim_file} holds several (see \code{\link{ts2clm3}}); \code{NULL}
+(the default) uses the only one. May be a vector, one for each \code{name}.}
 }
 \value{
 Invisibly returns a named character vector of the NetCDF files
-written (a subset of \code{events}, \code{daily}, \code{protoevents}). Use
+written (a subset of \code{events}, \code{daily}, \code{protoevents}), or a
+list of these, one for each \code{name}, when there are several. Use
 \code{\link{hw3_export}} to read any of them into a \code{data.frame} or to
 export to CSV/RDS/Parquet.
 }
@@ -148,6 +155,15 @@ Detects marine heatwave (or cold-spell) events for each pixel in a gridded
 dataset, using climatologies computed by \code{\link{ts2clm3}}. This is the
 gridded equivalent of \code{heatwaveR::detect_event()}.
 }
+\section{Several analyses}{
+
+Heatwaves and cold-spells (or any set of percentiles) can be detected from
+one read of the SST. Give a \code{name} for each analysis, and \code{clim_file}, \code{pctile} and \code{coldSpells}
+either one value for all or one for each. Every other argument applies to all
+analyses, and the climatologies must be on the same grid. The results are
+identical to those of separate calls.
+}
+
 \examples{
 \donttest{
 sst_file <- system.file("extdata/sst_test.nc", package = "heatwave3")
@@ -158,5 +174,12 @@ ts2clm3(sst_file, name = stem,
 
 detect_event3(sst_file, name = stem)                 # demo_events.nc
 detect_event3(sst_file, name = stem, daily = "also")  # + demo_events_daily.nc
+
+# Heatwaves and cold-spells, reading the SST once
+ts2clm3(sst_file, name = stem, pctile = c(90, 10),
+        climatologyPeriod = c("1982-01-01", "2011-12-31"))
+detect_event3(sst_file, name = paste0(stem, c("_mhw", "_mcs")),
+              clim_file = paste0(stem, "_clim.nc"),
+              pctile = c(90, 10), coldSpells = c(FALSE, TRUE))
 }
 }

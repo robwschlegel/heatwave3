@@ -35,7 +35,8 @@ def _pixel_axes(nlon, nlat, ndepth, pixels):
 
 
 def clim_df(cd: dict, start: int = 0, stop: int | None = None) -> pd.DataFrame:
-    """Climatology rows for pixels [start, stop): lon, lat, doy, seas, thresh, (depth)."""
+    """Climatology rows for pixels [start, stop): lon, lat, doy, seas, thresh (or one
+    column per threshold), (depth)."""
     ndepth = max(1, cd["ndepth"])
     npix = cd["nlon"] * cd["nlat"] * ndepth
     stop = npix if stop is None else stop
@@ -49,7 +50,7 @@ def clim_df(cd: dict, start: int = 0, stop: int | None = None) -> pd.DataFrame:
         "lat": np.repeat(cd["lat"][ilat], ndoy),
         "doy": np.tile(np.arange(1, ndoy + 1, dtype=np.int32), len(pixels)),
         "seas": cd["seas"][sl],
-        "thresh": cd["thresh"][sl],
+        **{name: th[sl] for name, th in cd["thresholds"].items()},
     })
     if has_depth:
         df["depth"] = np.repeat(cd["depth"][idepth], ndoy)

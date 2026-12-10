@@ -260,13 +260,15 @@ test_that("ts2clm3 needs one distinct name for each percentile", {
   cp <- c("1982-01-01", "2011-12-31")
   stem <- tempfile()
 
-  expect_error(ts2clm3(sst_file, stem, cp, pctile = c(90, 10), quiet = TRUE), "same length")
-  expect_error(ts2clm3(sst_file, paste0(stem, 1:2), cp, quiet = TRUE), "same length")
+  expect_error(ts2clm3(sst_file, paste0(stem, 1:2), cp, quiet = TRUE), "one for each")
+  expect_error(ts2clm3(sst_file, paste0(stem, 1:2), cp, pctile = c(90, 10, 5), quiet = TRUE),
+               "one for each")
+  expect_error(ts2clm3(sst_file, stem, cp, pctile = c(90, 90), quiet = TRUE), "must differ")
   expect_error(ts2clm3(sst_file, c(stem, stem), cp, pctile = c(90, 10), quiet = TRUE),
                "its own 'name'")
   expect_error(ts2clm3(sst_file, c(stem, file.path(tempfile(), "x")), cp, pctile = c(90, 10),
                        quiet = TRUE), "Output directory does not exist")
-  expect_error(detect3(sst_file, paste0(stem, 1:2), cp, pctile = c(90, 10), quiet = TRUE),
-               "detect3\\(\\) takes one")
+  expect_error(detect3(sst_file, stem, cp, pctile = c(90, 10), quiet = TRUE),
+               "one 'pctile' for each 'name'")
   expect_false(any(file.exists(paste0(stem, c("", 1:2), "_clim.nc"))))
 })

@@ -10,9 +10,10 @@
 #' @param name Output base name (a path stem). Events are written to
 #'   \code{paste0(name, "_events.nc")}; the per-day products use
 #'   \code{"_events_daily.nc"} and \code{"_protoevents.nc"}. The directory must
-#'   exist.
+#'   exist. A vector of names runs several analyses; see \emph{Several analyses}.
 #' @param clim_file Path to the climatology NetCDF from \code{\link{ts2clm3}}.
 #'   When \code{NULL} (the default), \code{paste0(name, "_clim.nc")} is used.
+#'   May be a vector, one for each \code{name}.
 #' @param var_name Name of the SST variable. If \code{NULL}, auto-detected.
 #' @param lon_range,lat_range Optional numeric vectors of length 2,
 #'   \code{c(min, max)}: detect events only in this part of the climatology's
@@ -39,7 +40,7 @@
 #' @param threshClim2_var_name Name of the secondary criterion variable. If
 #'   \code{NULL}, it is auto-detected.
 #' @param coldSpells Logical. Detect cold-spells instead of heatwaves?
-#'   Default \code{FALSE}.
+#'   Default \code{FALSE}. May be a vector, one for each \code{name}.
 #' @param category Logical. Compute Hobday et al. (2018) severity categories
 #'   (I Moderate through IV Extreme) inline during detection? Categories are
 #'   written to the event NetCDF as additional variables. Default \code{FALSE}.
@@ -85,8 +86,20 @@
 #'   summary statistics of each product written)? Warnings, such as skipped
 #'   files, are still shown. Default \code{FALSE}.
 #'
+#' @param pctile Percentile of the threshold to use. Needed only when
+#'   \code{clim_file} holds several (see \code{\link{ts2clm3}}); \code{NULL}
+#'   (the default) uses the only one. May be a vector, one for each \code{name}.
+#'
+#' @section Several analyses:
+#' Heatwaves and cold-spells (or any set of percentiles) can be detected from
+#' one read of the SST. Give a \code{name} for each analysis, and \code{clim_file}, \code{pctile} and \code{coldSpells}
+#' either one value for all or one for each. Every other argument applies to all
+#' analyses, and the climatologies must be on the same grid. The results are
+#' identical to those of separate calls.
+#'
 #' @return Invisibly returns a named character vector of the NetCDF files
-#'   written (a subset of \code{events}, \code{daily}, \code{protoevents}). Use
+#'   written (a subset of \code{events}, \code{daily}, \code{protoevents}), or a
+#'   list of these, one for each \code{name}, when there are several. Use
 #'   \code{\link{hw3_export}} to read any of them into a \code{data.frame} or to
 #'   export to CSV/RDS/Parquet.
 #'
@@ -102,6 +115,13 @@
 #'
 #' detect_event3(sst_file, name = stem)                 # demo_events.nc
 #' detect_event3(sst_file, name = stem, daily = "also")  # + demo_events_daily.nc
+#'
+#' # Heatwaves and cold-spells, reading the SST once
+#' ts2clm3(sst_file, name = stem, pctile = c(90, 10),
+#'         climatologyPeriod = c("1982-01-01", "2011-12-31"))
+#' detect_event3(sst_file, name = paste0(stem, c("_mhw", "_mcs")),
+#'               clim_file = paste0(stem, "_clim.nc"),
+#'               pctile = c(90, 10), coldSpells = c(FALSE, TRUE))
 #' }
 detect_event3 <- function(
   file_in,
@@ -128,7 +148,8 @@ detect_event3 <- function(
   n_threads = NULL,
   compression = 1L,
   skip_bad_files = FALSE,
-  quiet = FALSE
+  quiet = FALSE,
+  pctile = NULL
 ) {
   if (missing(file_in) || missing(name)) {
     stop("file_in and name must both be provided.", call. = FALSE)
@@ -144,20 +165,14 @@ detect_event3 <- function(
   }
 
   if (is.null(clim_file)) clim_file <- .hw3_clim_path(name)
-  if (!file.exists(clim_file)) {
-    stop("Climatology file does not exist: ", clim_file,
+  an <- .hw3_analyses(name, clim_file, if (is.null(pctile)) NA_real_ else pctile,
+                      coldSpells, daily, protoEvent)
+  clim_file <- an$clim_file
+  if (!all(file.exists(clim_file))) {
+    stop("Climatology file does not exist: ", clim_file[!file.exists(clim_file)][1],
          ". It defaults to paste0(name, \"_clim.nc\"); pass 'clim_file' to ",
          "override.", call. = FALSE)
   }
-  if (!dir.exists(dirname(name))) {
-    stop("Output directory does not exist: ", dirname(name), call. = FALSE)
-  }
-
-  # Derive output paths from the name stem. A non-empty path tells the C++ layer
-  # to write that product; "" skips it.
-  events_file <- if (protoEvent || daily == "only") "" else .hw3_events_path(name)
-  daily_path  <- if (daily %in% c("also", "only")) .hw3_daily_path(name) else ""
-  proto_path  <- if (protoEvent) .hw3_proto_path(name) else ""
 
   hemisphere <- match.arg(hemisphere, c("south", "north"))
   south <- hemisphere == "south"
@@ -206,14 +221,14 @@ detect_event3 <- function(
     hw3_detect_events_multi(
       files = file_in,
       clim_file = clim_file,
-      events_file = events_file,
+      events_file = an$events,
       var_name = vn,
       minDuration = as.integer(minDuration),
       minDuration2 = as.integer(minDuration2),
       joinAcrossGaps = joinAcrossGaps,
       maxGap = as.integer(maxGap),
       maxGap2 = as.integer(maxGap2),
-      coldSpells = coldSpells,
+      coldSpells = an$coldSpells,
       roundRes = as.integer(roundRes),
       n_threads = .hw3_nthreads(n_threads),
       compression = .hw3_compression(compression),
@@ -222,9 +237,10 @@ detect_event3 <- function(
       threshClim2_files = thresh2_files,
       threshClim2_var_name = t2_vn,
       skip_bad_files = skip_bad_files,
-      daily_file = daily_path,
-      proto_file = proto_path,
+      daily_file = an$daily,
+      proto_file = an$protoevents,
       slim = isTRUE(slim),
+      pctile = an$pctile,
       lon_range = lon_range,
       lat_range = lat_range
     )
@@ -235,14 +251,14 @@ detect_event3 <- function(
     hw3_detect_events(
       file_in = file_in,
       clim_file = clim_file,
-      events_file = events_file,
+      events_file = an$events,
       var_name = vn,
       minDuration = as.integer(minDuration),
       minDuration2 = as.integer(minDuration2),
       joinAcrossGaps = joinAcrossGaps,
       maxGap = as.integer(maxGap),
       maxGap2 = as.integer(maxGap2),
-      coldSpells = coldSpells,
+      coldSpells = an$coldSpells,
       roundRes = as.integer(roundRes),
       n_threads = .hw3_nthreads(n_threads),
       compression = .hw3_compression(compression),
@@ -250,23 +266,59 @@ detect_event3 <- function(
       southHemisphere = south,
       threshClim2_file = if (is.null(thresh2_files)) "" else thresh2_files[1],
       threshClim2_var_name = t2_vn,
-      daily_file = daily_path,
-      proto_file = proto_path,
+      daily_file = an$daily,
+      proto_file = an$protoevents,
       slim = isTRUE(slim),
+      pctile = an$pctile,
       lon_range = lon_range,
       lat_range = lat_range,
       time_range = time_range
     )
   }
 
-  # Report the products actually written (the events file is skipped when no
-  # events were detected), summarise each, and return their paths invisibly.
-  written <- c(events = events_file, daily = daily_path, protoevents = proto_path)
-  written <- written[nzchar(written)]
-  written <- written[file.exists(written)]
+  # Report the products actually written, summarise each, and return their
+  # paths invisibly.
+  written <- .hw3_written(an)
+  for (f in unlist(written)) .hw3_console_summary(f, quiet = quiet)
+  invisible(if (length(written) == 1) written[[1]] else written)
+}
 
-  for (f in written) .hw3_console_summary(f, quiet = quiet)
-  invisible(written)
+# Settings and output paths of each analysis, one element per name. A non-empty
+# path tells the C++ layer to write that product; "" skips it.
+.hw3_analyses <- function(name, clim_file, pctile, coldSpells, daily, protoEvent) {
+  n <- length(name)
+  if (n == 0 || anyDuplicated(name)) {
+    stop("Each analysis needs its own 'name'.", call. = FALSE)
+  }
+  each <- function(x, what) {
+    if (!length(x) %in% c(1L, n)) {
+      stop("Give one '", what, "' for all names, or one for each.", call. = FALSE)
+    }
+    rep_len(x, n)
+  }
+  out_dir <- dirname(name)
+  if (!all(dir.exists(out_dir))) {
+    stop("Output directory does not exist: ", out_dir[!dir.exists(out_dir)][1],
+         call. = FALSE)
+  }
+  none <- rep("", n)
+  list(
+    clim_file = each(clim_file, "clim_file"),
+    pctile = as.double(each(pctile, "pctile")),
+    coldSpells = each(coldSpells, "coldSpells"),
+    events = if (protoEvent || daily == "only") none else .hw3_events_path(name),
+    daily = if (daily %in% c("also", "only")) .hw3_daily_path(name) else none,
+    protoevents = if (protoEvent) .hw3_proto_path(name) else none
+  )
+}
+
+# Paths written by each analysis (no events file when no events were detected)
+.hw3_written <- function(an) {
+  lapply(seq_along(an$clim_file), function(i) {
+    w <- c(events = an$events[i], daily = an$daily[i], protoevents = an$protoevents[i])
+    w <- w[nzchar(w)]
+    w[file.exists(w)]
+  })
 }
 
 .resolve_nc_input <- function(path, arg_name) {

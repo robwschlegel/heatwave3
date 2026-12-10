@@ -145,6 +145,31 @@ hw3::DetectParams detect_params(int minDuration, int minDuration2, bool joinAcro
     return p;
 }
 
+// One analysis per element; all vectors have the same length (the Python layer
+// recycles them).
+std::vector<hw3::Analysis> make_analyses(const std::vector<std::string>& clim_file,
+                                         const std::vector<double>& pctile,
+                                         const std::vector<bool>& coldSpells,
+                                         const std::vector<std::string>& events_file,
+                                         const std::vector<std::string>& daily_file,
+                                         const std::vector<std::string>& proto_file) {
+    const size_t n = clim_file.size();
+    if (pctile.size() != n || coldSpells.size() != n || events_file.size() != n ||
+        daily_file.size() != n || proto_file.size() != n)
+        throw std::invalid_argument("Every analysis needs its own clim_file, pctile, "
+                                    "coldSpells and outputs.");
+    std::vector<hw3::Analysis> out(n);
+    for (size_t i = 0; i < n; ++i) {
+        out[i].clim_file = clim_file[i];
+        out[i].pctile = pctile[i];
+        out[i].coldSpells = coldSpells[i];
+        out[i].events_file = events_file[i];
+        out[i].daily_file = daily_file[i];
+        out[i].proto_file = proto_file[i];
+    }
+    return out;
+}
+
 py::dict daily_cat_dict(hw3::DailyCatResult&& r) {
     py::dict d;
     d["jd"] = np(std::move(r.jd));
@@ -333,66 +358,118 @@ PYBIND11_MODULE(_core, m) {
     // Event detection
 
     m.def("hw3_detect_events",
-          [](const std::string& file_in, const std::string& clim_file,
-             const std::string& events_file, const std::string& var_name,
+          [](const std::string& file_in, const std::vector<std::string>& clim_file,
+             const std::vector<std::string>& events_file, const std::string& var_name,
              int minDuration, int minDuration2, bool joinAcrossGaps, int maxGap, int maxGap2,
-             bool coldSpells, int roundRes, int n_threads, bool category,
+             const std::vector<bool>& coldSpells, int roundRes, int n_threads, bool category,
              bool southHemisphere, const std::string& threshClim2_file,
-             const std::string& threshClim2_var_name, const std::string& daily_file,
-             const std::string& proto_file, int compression, bool slim,
-             const OptDbl& lon_range, const OptDbl& lat_range, const OptStr& time_range) {
+             const std::string& threshClim2_var_name, const std::vector<std::string>& daily_file,
+             const std::vector<std::string>& proto_file, int compression, bool slim,
+             const OptDbl& lon_range, const OptDbl& lat_range, const OptStr& time_range,
+             const std::vector<double>& pctile) {
               py::gil_scoped_release nogil;
-              hw3::detect_events(file_in, clim_file, events_file, var_name,
+              hw3::detect_events(file_in,
+                                 make_analyses(clim_file, pctile, coldSpells, events_file,
+                                               daily_file, proto_file),
+                                 var_name,
                                  detect_params(minDuration, minDuration2, joinAcrossGaps,
-                                               maxGap, maxGap2, coldSpells, roundRes,
+                                               maxGap, maxGap2, false, roundRes,
                                                n_threads, category, southHemisphere,
                                                compression, slim),
-                                 threshClim2_file, threshClim2_var_name, daily_file,
-                                 proto_file,
+                                 threshClim2_file, threshClim2_var_name,
                                  hw3::make_subset(val(lon_range), val(lat_range),
                                                   val(time_range), -1, {}));
           },
           py::arg("file_in"), py::arg("clim_file"), py::arg("events_file"),
           py::arg("var_name"), py::arg("minDuration") = 5, py::arg("minDuration2") = 5,
           py::arg("joinAcrossGaps") = true, py::arg("maxGap") = 2, py::arg("maxGap2") = 2,
-          py::arg("coldSpells") = false, py::arg("roundRes") = 4, py::arg("n_threads") = 1,
+          py::arg("coldSpells") = std::vector<bool>{false}, py::arg("roundRes") = 4, py::arg("n_threads") = 1,
           py::arg("category") = false, py::arg("southHemisphere") = true,
           py::arg("threshClim2_file") = "", py::arg("threshClim2_var_name") = "",
-          py::arg("daily_file") = "", py::arg("proto_file") = "",
+          py::arg("daily_file") = std::vector<std::string>{""}, py::arg("proto_file") = std::vector<std::string>{""},
           py::arg("compression") = 1, py::arg("slim") = false,
           py::arg("lon_range") = py::none(), py::arg("lat_range") = py::none(),
-          py::arg("time_range") = py::none());
+          py::arg("time_range") = py::none(), py::arg("pctile") = std::vector<double>{hw3::NA_DOUBLE});
 
     m.def("hw3_detect_events_multi",
-          [](const std::vector<std::string>& files, const std::string& clim_file,
-             const std::string& events_file, const std::string& var_name,
+          [](const std::vector<std::string>& files, const std::vector<std::string>& clim_file,
+             const std::vector<std::string>& events_file, const std::string& var_name,
              int minDuration, int minDuration2, bool joinAcrossGaps, int maxGap, int maxGap2,
-             bool coldSpells, int roundRes, int n_threads, bool category,
+             const std::vector<bool>& coldSpells, int roundRes, int n_threads, bool category,
              bool southHemisphere, const OptStr& threshClim2_files,
              const std::string& threshClim2_var_name, bool skip_bad_files,
-             const std::string& daily_file, const std::string& proto_file,
-             int compression, bool slim, const OptDbl& lon_range, const OptDbl& lat_range) {
+             const std::vector<std::string>& daily_file, const std::vector<std::string>& proto_file,
+             int compression, bool slim, const OptDbl& lon_range, const OptDbl& lat_range,
+             const std::vector<double>& pctile) {
               py::gil_scoped_release nogil;
-              hw3::detect_events_multi(files, clim_file, events_file, var_name,
+              hw3::detect_events_multi(files,
+                                       make_analyses(clim_file, pctile, coldSpells,
+                                                     events_file, daily_file, proto_file),
+                                       var_name,
                                        detect_params(minDuration, minDuration2,
                                                      joinAcrossGaps, maxGap, maxGap2,
-                                                     coldSpells, roundRes, n_threads,
+                                                     false, roundRes, n_threads,
                                                      category, southHemisphere, compression,
                                                      slim),
                                        val(threshClim2_files), threshClim2_var_name,
-                                       skip_bad_files, daily_file, proto_file,
+                                       skip_bad_files,
                                        hw3::make_subset(val(lon_range), val(lat_range), {},
                                                         -1, {}));
           },
           py::arg("files"), py::arg("clim_file"), py::arg("events_file"),
           py::arg("var_name"), py::arg("minDuration") = 5, py::arg("minDuration2") = 5,
           py::arg("joinAcrossGaps") = true, py::arg("maxGap") = 2, py::arg("maxGap2") = 2,
-          py::arg("coldSpells") = false, py::arg("roundRes") = 4, py::arg("n_threads") = 1,
+          py::arg("coldSpells") = std::vector<bool>{false}, py::arg("roundRes") = 4, py::arg("n_threads") = 1,
           py::arg("category") = false, py::arg("southHemisphere") = true,
           py::arg("threshClim2_files") = py::none(), py::arg("threshClim2_var_name") = "",
-          py::arg("skip_bad_files") = false, py::arg("daily_file") = "",
-          py::arg("proto_file") = "", py::arg("compression") = 1, py::arg("slim") = false,
-          py::arg("lon_range") = py::none(), py::arg("lat_range") = py::none());
+          py::arg("skip_bad_files") = false, py::arg("daily_file") = std::vector<std::string>{""},
+          py::arg("proto_file") = std::vector<std::string>{""}, py::arg("compression") = 1, py::arg("slim") = false,
+          py::arg("lon_range") = py::none(), py::arg("lat_range") = py::none(),
+          py::arg("pctile") = std::vector<double>{hw3::NA_DOUBLE});
+
+    m.def("hw3_detect_all",
+          [](const std::vector<std::string>& files, bool multi, const std::string& var_name,
+             const std::vector<std::string>& climatologyPeriod, const OptDbl& lon_range,
+             const OptDbl& lat_range, const OptStr& time_range, int depth,
+             const OptDbl& depth_range, int maxPadLength, int windowHalfWidth,
+             bool smoothPercentile, int smoothPercentileWidth, int roundClm, bool detrend,
+             const std::vector<std::string>& clim_file, const std::vector<double>& pctile,
+             const std::vector<bool>& coldSpells, const std::vector<std::string>& events_file,
+             const std::vector<std::string>& daily_file,
+             const std::vector<std::string>& proto_file, int minDuration, int minDuration2,
+             bool joinAcrossGaps, int maxGap, int maxGap2, int roundRes, bool category,
+             bool southHemisphere, const OptStr& threshClim2_files,
+             const std::string& threshClim2_var_name, bool slim, int n_threads,
+             int compression, bool skip_bad_files) {
+              if (climatologyPeriod.size() != 2)
+                  throw std::invalid_argument("climatologyPeriod must have two dates.");
+              py::gil_scoped_release nogil;
+              hw3::detect_all(files, multi, var_name, climatologyPeriod[0],
+                              climatologyPeriod[1],
+                              hw3::make_subset(val(lon_range), val(lat_range), val(time_range),
+                                               depth, val(depth_range)),
+                              clim_params(maxPadLength, windowHalfWidth, {}, smoothPercentile,
+                                          smoothPercentileWidth, false, roundClm, n_threads,
+                                          detrend, compression),
+                              detect_params(minDuration, minDuration2, joinAcrossGaps, maxGap,
+                                            maxGap2, false, roundRes, n_threads, category,
+                                            southHemisphere, compression, slim),
+                              make_analyses(clim_file, pctile, coldSpells, events_file,
+                                            daily_file, proto_file),
+                              val(threshClim2_files), threshClim2_var_name, skip_bad_files);
+          },
+          py::arg("files"), py::arg("multi"), py::arg("var_name"),
+          py::arg("climatologyPeriod"), py::arg("lon_range"), py::arg("lat_range"),
+          py::arg("time_range"), py::arg("depth"), py::arg("depth_range"),
+          py::arg("maxPadLength"), py::arg("windowHalfWidth"), py::arg("smoothPercentile"),
+          py::arg("smoothPercentileWidth"), py::arg("roundClm"), py::arg("detrend"),
+          py::arg("clim_file"), py::arg("pctile"), py::arg("coldSpells"),
+          py::arg("events_file"), py::arg("daily_file"), py::arg("proto_file"),
+          py::arg("minDuration"), py::arg("minDuration2"), py::arg("joinAcrossGaps"),
+          py::arg("maxGap"), py::arg("maxGap2"), py::arg("roundRes"), py::arg("category"),
+          py::arg("southHemisphere"), py::arg("threshClim2_files"),
+          py::arg("threshClim2_var_name"), py::arg("slim"), py::arg("n_threads"),
+          py::arg("compression"), py::arg("skip_bad_files"));
 
     // Per-day detection on arrays (detect_event_array3). temp, seas and thresh
     // share one shape, time on the last axis, so a C-ordered array is already
@@ -472,11 +549,11 @@ PYBIND11_MODULE(_core, m) {
         return d;
     }, py::arg("file"));
 
-    m.def("hw3_read_clim_nc", [](const std::string& clim_file) {
+    m.def("hw3_read_clim_nc", [](const std::string& clim_file, double pctile) {
         hw3::ClimData cd;
         {
             py::gil_scoped_release nogil;
-            cd = hw3::read_clim_netcdf(clim_file);
+            cd = hw3::read_clim_netcdf(clim_file, hw3::SubsetSpec(), pctile);
         }
         py::dict d;
         d["lon"] = np(std::move(cd.lon));
@@ -488,6 +565,13 @@ PYBIND11_MODULE(_core, m) {
         d["depth"] = np(std::move(cd.depth));
         d["seas"] = np(std::move(cd.seas));
         d["thresh"] = np(std::move(cd.thresh));
+        return d;
+    }, py::arg("clim_file"), py::arg("pctile") = hw3::NA_DOUBLE);
+
+    // {threshold variable: percentile} of a climatology
+    m.def("hw3_clim_thresholds", [](const std::string& clim_file) {
+        py::dict d;
+        for (const auto& t : hw3::clim_thresholds(clim_file)) d[t.name.c_str()] = t.pctile;
         return d;
     }, py::arg("clim_file"));
 

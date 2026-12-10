@@ -42,7 +42,8 @@ def category3(event_file, clim_file=None, hemisphere="south", roundVal=4, S=None
         Events NetCDF from :func:`detect_event3`.
     clim_file : str or path-like, optional
         Climatology, NetCDF or Zarr (see :func:`detect_event3`); required
-        when the event file has no categories.
+        when the event file has no categories. If it holds several
+        thresholds, the one the events were detected with is used.
     hemisphere : {"south", "north"}
         Season naming convention.
     roundVal : int
@@ -119,7 +120,9 @@ def category_daily3(sst_file, clim_file, event_file, time_range, var_name=None,
         store (see :func:`ts2clm3`).
     clim_file, event_file : str or path-like
         Outputs of :func:`ts2clm3` and :func:`detect_event3`; the
-        climatology may also be a Zarr store (see :func:`detect_event3`).
+        climatology may also be a Zarr store (see :func:`detect_event3`). If
+        it holds several thresholds, the one the events were detected with
+        is used.
     time_range : (start, end) dates
         The window, e.g. ``("2026-05-10", "2026-05-20")``.
     var_name : str, optional

@@ -113,6 +113,9 @@
 #'   horizontal diagonals), \code{18} (adds edges, including space-time
 #'   diagonals) or \code{26} (all neighbours). Depth levels join only
 #'   straight up and down, whatever the setting. See \strong{Connectivity}.
+#' @param pctile Percentile of the threshold to use. Needed only when
+#'   \code{clim_file} holds several (see \code{\link{ts2clm3}}); \code{NULL}
+#'   (the default) uses the only one.
 #'
 #' @return A named list containing the requested components (\code{event},
 #'   \code{daily}, and/or \code{voxel} data.frames).
@@ -190,7 +193,8 @@ detect_blob3 <- function(sst_file, clim_file,
                          coldSpells = FALSE,
                          return = c("event", "daily"),
                          skip_bad_files = FALSE,
-                         connectivity = 6L) {
+                         connectivity = 6L,
+                         pctile = NULL) {
 
   if (missing(sst_file) || missing(clim_file)) {
     stop("sst_file and clim_file must both be provided.", call. = FALSE)
@@ -212,7 +216,7 @@ detect_blob3 <- function(sst_file, clim_file,
 
   # Read SST and climatology
   vn <- if (is.null(var_name)) "" else var_name
-  cd <- hw3_read_clim_nc(clim_file)
+  cd <- hw3_read_clim_nc(clim_file, if (is.null(pctile)) NA_real_ else pctile)
   if (length(cd$lon) < 2 || length(cd$lat) < 2) {
     stop(
       "detect_blob3 requires at least two longitude and two latitude cells ",

@@ -18,6 +18,7 @@ category3(
 \item{event_file}{Path to the event NetCDF file from \code{\link{detect_event3}}.}
 
 \item{clim_file}{Path to the climatology NetCDF from \code{\link{ts2clm3}}.
+If it holds several thresholds, the one the events were detected with is used.
 Only required when the event file does not contain pre-computed categories.}
 
 \item{hemisphere}{Character. Either \code{"south"} (default, austral:

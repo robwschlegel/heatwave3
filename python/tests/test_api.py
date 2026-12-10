@@ -345,11 +345,98 @@ def test_several_percentiles_equal_separate_calls(tmp_path):
 
 def test_each_percentile_needs_its_own_name(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
-    for name, pctile in ((a, [90, 10]), ([a, b], 90), ([], [])):
-        with pytest.raises(ValueError, match="same length"):
+    for name, pctile in (([a, b], 90), ([a, b], [90, 10, 5]), ([], []), (a, [])):
+        with pytest.raises(ValueError, match="one for each"):
             hw3.ts2clm3(SST, name, CP, pctile=pctile, quiet=True)
+    with pytest.raises(ValueError, match="must differ"):
+        hw3.ts2clm3(SST, a, CP, pctile=[90, 90], quiet=True)
     with pytest.raises(ValueError, match="its own 'name'"):
         hw3.ts2clm3(SST, [a, a], CP, pctile=[90, 10], quiet=True)
-    with pytest.raises(ValueError, match="takes one 'name'"):
-        hw3.detect3(SST, [a, b], CP, pctile=[90, 10], quiet=True)
+    for name, pctile in ((a, [90, 10]), ([a, b], 90)):
+        with pytest.raises(ValueError, match="one 'pctile' for each 'name'"):
+            hw3.detect3(SST, name, CP, pctile=pctile, quiet=True)
     assert not list(tmp_path.iterdir())
+
+
+# ---- Several thresholds in one climatology, several analyses in one call ----
+
+PCT, COLD = [90, 10, 99.5], [False, True, False]
+
+
+@pytest.fixture(scope="module")
+def clims(tmp_path_factory):
+    """One combined climatology file, and the same thresholds in separate files."""
+    d = tmp_path_factory.mktemp("clims")
+    return (hw3.ts2clm3(SST, d / "c", CP, pctile=PCT, quiet=True),
+            hw3.ts2clm3(SST, [d / f"c{p}" for p in PCT], CP, pctile=PCT, quiet=True))
+
+
+def same_products(a, b):
+    assert a.keys() == b.keys()
+    for k in a:
+        x, y = hw3.hw3_export(a[k]), hw3.hw3_export(b[k])
+        if k == "events":
+            by = ["lon", "lat", "event_no"]
+            x, y = (z.sort_values(by).reset_index(drop=True) for z in (x, y))
+        pd.testing.assert_frame_equal(x, y, check_exact=True)
+
+
+def test_one_file_holds_the_thresholds_of_separate_files(clims, tmp_path, capsys):
+    one, sep = clims
+    both = hw3.hw3_export(one)
+    assert list(both) == ["lon", "lat", "doy", "seas", "thresh_p90", "thresh_p10",
+                          "thresh_p99.5"]
+    for f, p in zip(sep, PCT):
+        df = hw3.hw3_export(f)
+        pd.testing.assert_frame_equal(
+            both[["lon", "lat", "doy", "seas", f"thresh_p{p}"]],
+            df.rename(columns={"thresh": f"thresh_p{p}"}), check_exact=True)
+    pd.testing.assert_series_equal(hw3.hw3_export(one, vars="thresh_p10")["thresh_p10"],
+                                   both["thresh_p10"])
+    hw3.hw3_export(one, tmp_path / "c.csv", chunk_size=400)
+    assert list(pd.read_csv(tmp_path / "c.csv")) == list(both)
+    hw3.ts2clm3(SST, tmp_path / "x", CP, pctile=[90, 10])
+    assert "thresh_p10:" in capsys.readouterr().out
+
+
+def test_a_threshold_must_be_chosen(clims, tmp_path):
+    one, sep = clims
+    msg = r"several thresholds \(pctile = 90, 10, 99.5\)"
+    with pytest.raises(RuntimeError, match=msg):
+        hw3.detect_event3(SST, tmp_path / "x", one, quiet=True)
+    with pytest.raises(RuntimeError, match=msg):
+        hw3.detect_blob3(SST, one)
+    with pytest.raises(RuntimeError, match="no threshold for pctile = 95"):
+        hw3.detect_event3(SST, tmp_path / "x", sep[0], pctile=95, quiet=True)
+    a = hw3.detect_blob3(SST, one, coldSpells=True, pctile=10)
+    b = hw3.detect_blob3(SST, sep[1], coldSpells=True)
+    pd.testing.assert_frame_equal(a["event"], b["event"])
+
+
+def test_categories_use_the_events_threshold(clims, tmp_path):
+    one, sep = clims
+    ev = hw3.detect_event3(SST, tmp_path / "x", sep[1], coldSpells=True, quiet=True)["events"]
+    a, b = (hw3.category3(ev, f, sst_file=SST) for f in (one, sep[1]))
+    pd.testing.assert_frame_equal(a, b)
+    a, b = (hw3.category_daily3(SST, f, ev, ("2010-01-01", "2010-12-31"), coldSpells=True)
+            for f in (one, sep[1]))
+    pd.testing.assert_frame_equal(a, b)
+
+
+@pytest.mark.parametrize("kw", [dict(category=True, daily="also"), dict(protoEvent=True)])
+def test_several_analyses_equal_separate_calls(clims, tmp_path, kw):
+    one, sep = clims
+    out = hw3.detect_event3(SST, [tmp_path / f"m{i}" for i in range(3)], one, pctile=PCT,
+                            coldSpells=COLD, quiet=True, **kw)
+    assert len(out) == 3
+    out3 = hw3.detect3(SST, [tmp_path / f"t{i}" for i in range(3)], CP, pctile=PCT,
+                       coldSpells=COLD, quiet=True, **kw)
+    for i in range(3):
+        s = hw3.detect_event3(SST, tmp_path / f"s{i}", sep[i], coldSpells=COLD[i],
+                              quiet=True, **kw)
+        same_products(out[i], s)
+        same_products(out3[i], {"clim": sep[i], **s})
+    with pytest.raises(ValueError, match="one 'pctile' for all"):
+        hw3.detect_event3(SST, tmp_path / "x", one, pctile=PCT, quiet=True)
+    with pytest.raises(ValueError, match="its own 'name'"):
+        hw3.detect_event3(SST, ["x", "x"], one, quiet=True)

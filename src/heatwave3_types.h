@@ -105,6 +105,9 @@ struct EventData {
     std::vector<int> season;
     int ref_date_jd;
     int nevents;
+    // Percentile of the threshold the events were detected with; NaN when the
+    // file does not record one.
+    double pctile = NA_DOUBLE;
 };
 
 } // namespace hw3

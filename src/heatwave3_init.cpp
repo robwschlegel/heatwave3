@@ -95,6 +95,30 @@ static hw3::DetectParams detect_params(int minDuration, int minDuration2,
     return p;
 }
 
+// One analysis per element; all vectors have the same length (the R layer
+// recycles them).
+static std::vector<hw3::Analysis> make_analyses(Rcpp::CharacterVector clim_file,
+                                                Rcpp::NumericVector pctile,
+                                                Rcpp::LogicalVector coldSpells,
+                                                Rcpp::CharacterVector events_file,
+                                                Rcpp::CharacterVector daily_file,
+                                                Rcpp::CharacterVector proto_file) {
+    const R_xlen_t n = clim_file.size();
+    if (pctile.size() != n || coldSpells.size() != n || events_file.size() != n ||
+        daily_file.size() != n || proto_file.size() != n)
+        Rcpp::stop("Every analysis needs its own clim_file, pctile, coldSpells and outputs.");
+    std::vector<hw3::Analysis> out(n);
+    for (R_xlen_t i = 0; i < n; ++i) {
+        out[i].clim_file = Rcpp::as<std::string>(clim_file[i]);
+        out[i].pctile = Rcpp::NumericVector::is_na(pctile[i]) ? hw3::NA_DOUBLE : pctile[i];
+        out[i].coldSpells = coldSpells[i];
+        out[i].events_file = Rcpp::as<std::string>(events_file[i]);
+        out[i].daily_file = Rcpp::as<std::string>(daily_file[i]);
+        out[i].proto_file = Rcpp::as<std::string>(proto_file[i]);
+    }
+    return out;
+}
+
 // ---- Thread management (exported to R) ----
 
 // [[Rcpp::export]]
@@ -117,7 +141,7 @@ void hw3_init_fork_safety() {
 Rcpp::List hw3_version() {
     return Rcpp::List::create(
         Rcpp::Named("package") = "heatwave3",
-        Rcpp::Named("version") = "1.6.2",
+        Rcpp::Named("version") = "1.6.3",
         Rcpp::Named("cpp_standard") = "C++17"
     );
 }
@@ -188,7 +212,7 @@ Rcpp::List hw3_pixel_clim(Rcpp::NumericVector temp,
     );
 }
 
-// Single-file climatology entry point: one file_out per pctile
+// Single-file climatology entry point: one file_out for all percentiles, or one each
 // [[Rcpp::export]]
 void hw3_compute_clim(std::string file_in,
                       Rcpp::CharacterVector file_out,
@@ -220,7 +244,7 @@ void hw3_compute_clim(std::string file_in,
                       Rcpp::as<std::string>(climatologyPeriod[1]), ss, p);
 }
 
-// Multi-file climatology entry point: one file_out per pctile
+// Multi-file climatology entry point: one file_out for all percentiles, or one each
 // [[Rcpp::export]]
 void hw3_compute_clim_multi(Rcpp::CharacterVector files,
                             Rcpp::CharacterVector file_out,
@@ -274,8 +298,10 @@ int hw3_jd_to_doy(int jd) {
 }
 
 // [[Rcpp::export]]
-Rcpp::List hw3_read_clim_nc(std::string clim_file) {
-    hw3::ClimData cd = hw3::read_clim_netcdf(clim_file);
+Rcpp::List hw3_read_clim_nc(std::string clim_file, double pctile = NA_REAL) {
+    hw3::ClimData cd = hw3::read_clim_netcdf(
+        clim_file, hw3::SubsetSpec(),
+        Rcpp::NumericVector::is_na(pctile) ? hw3::NA_DOUBLE : pctile);
     return Rcpp::List::create(
         Rcpp::Named("lon") = cd.lon,
         Rcpp::Named("lat") = cd.lat,
@@ -287,6 +313,20 @@ Rcpp::List hw3_read_clim_nc(std::string clim_file) {
         Rcpp::Named("seas") = cd.seas,
         Rcpp::Named("thresh") = cd.thresh
     );
+}
+
+// Percentile of each threshold variable of a climatology, named by variable
+// [[Rcpp::export]]
+Rcpp::NumericVector hw3_clim_thresholds(std::string clim_file) {
+    std::vector<hw3::ClimThreshold> th = hw3::clim_thresholds(clim_file);
+    Rcpp::NumericVector out(th.size());
+    Rcpp::CharacterVector names(th.size());
+    for (size_t i = 0; i < th.size(); ++i) {
+        out[i] = hw3::is_na(th[i].pctile) ? NA_REAL : th[i].pctile;
+        names[i] = th[i].name;
+    }
+    out.attr("names") = names;
+    return out;
 }
 
 // [[Rcpp::export]]
@@ -414,38 +454,41 @@ Rcpp::List hw3_read_daily_nc(std::string daily_file) {
     );
 }
 
-// Single-file event detection
+// Single-file event detection: one clim_file, pctile, coldSpells and output path
+// of each product per analysis
 // [[Rcpp::export]]
 void hw3_detect_events(std::string file_in,
-                       std::string clim_file,
-                       std::string events_file,
+                       Rcpp::CharacterVector clim_file,
+                       Rcpp::CharacterVector events_file,
                        std::string var_name,
-                       int minDuration = 5,
-                       int minDuration2 = 5,
-                       bool joinAcrossGaps = true,
-                       int maxGap = 2,
-                       int maxGap2 = 2,
-                       bool coldSpells = false,
-                       int roundRes = 4,
-                       int n_threads = 1,
-                       bool category = false,
-                       bool southHemisphere = true,
-                       std::string threshClim2_file = "",
-                       std::string threshClim2_var_name = "",
-                       std::string daily_file = "",
-                       std::string proto_file = "",
-                       int compression = 1,
-                       bool slim = false,
-                       Rcpp::Nullable<Rcpp::NumericVector> lon_range = R_NilValue,
-                       Rcpp::Nullable<Rcpp::NumericVector> lat_range = R_NilValue,
-                       Rcpp::Nullable<Rcpp::CharacterVector> time_range = R_NilValue) {
+                       int minDuration,
+                       int minDuration2,
+                       bool joinAcrossGaps,
+                       int maxGap,
+                       int maxGap2,
+                       Rcpp::LogicalVector coldSpells,
+                       int roundRes,
+                       int n_threads,
+                       bool category,
+                       bool southHemisphere,
+                       std::string threshClim2_file,
+                       std::string threshClim2_var_name,
+                       Rcpp::CharacterVector daily_file,
+                       Rcpp::CharacterVector proto_file,
+                       int compression,
+                       bool slim,
+                       Rcpp::Nullable<Rcpp::NumericVector> lon_range,
+                       Rcpp::Nullable<Rcpp::NumericVector> lat_range,
+                       Rcpp::Nullable<Rcpp::CharacterVector> time_range,
+                       Rcpp::NumericVector pctile) {
     hw3::DetectParams p = detect_params(minDuration, minDuration2, joinAcrossGaps,
-                                        maxGap, maxGap2, coldSpells, roundRes,
+                                        maxGap, maxGap2, false, roundRes,
                                         n_threads, category, southHemisphere);
     p.compression = compression;
     p.slim = slim;
-    hw3::detect_events(file_in, clim_file, events_file, var_name, p,
-                       threshClim2_file, threshClim2_var_name, daily_file, proto_file,
+    hw3::detect_events(file_in,
+                       make_analyses(clim_file, pctile, coldSpells, events_file, daily_file, proto_file),
+                       var_name, p, threshClim2_file, threshClim2_var_name,
                        hw3::make_subset(opt_dbl(lon_range), opt_dbl(lat_range),
                                         opt_str(time_range), -1, {}));
 }
@@ -453,38 +496,99 @@ void hw3_detect_events(std::string file_in,
 // Multi-file event detection
 // [[Rcpp::export]]
 void hw3_detect_events_multi(Rcpp::CharacterVector files,
-                             std::string clim_file,
-                             std::string events_file,
+                             Rcpp::CharacterVector clim_file,
+                             Rcpp::CharacterVector events_file,
                              std::string var_name,
-                             int minDuration = 5,
-                             int minDuration2 = 5,
-                             bool joinAcrossGaps = true,
-                             int maxGap = 2,
-                             int maxGap2 = 2,
-                             bool coldSpells = false,
-                             int roundRes = 4,
-                             int n_threads = 1,
-                             bool category = false,
-                             bool southHemisphere = true,
-                             Rcpp::Nullable<Rcpp::CharacterVector> threshClim2_files = R_NilValue,
-                             std::string threshClim2_var_name = "",
-                             bool skip_bad_files = false,
-                             std::string daily_file = "",
-                             std::string proto_file = "",
-                             int compression = 1,
-                             bool slim = false,
-                             Rcpp::Nullable<Rcpp::NumericVector> lon_range = R_NilValue,
-                             Rcpp::Nullable<Rcpp::NumericVector> lat_range = R_NilValue) {
+                             int minDuration,
+                             int minDuration2,
+                             bool joinAcrossGaps,
+                             int maxGap,
+                             int maxGap2,
+                             Rcpp::LogicalVector coldSpells,
+                             int roundRes,
+                             int n_threads,
+                             bool category,
+                             bool southHemisphere,
+                             Rcpp::Nullable<Rcpp::CharacterVector> threshClim2_files,
+                             std::string threshClim2_var_name,
+                             bool skip_bad_files,
+                             Rcpp::CharacterVector daily_file,
+                             Rcpp::CharacterVector proto_file,
+                             int compression,
+                             bool slim,
+                             Rcpp::Nullable<Rcpp::NumericVector> lon_range,
+                             Rcpp::Nullable<Rcpp::NumericVector> lat_range,
+                             Rcpp::NumericVector pctile) {
     hw3::DetectParams p = detect_params(minDuration, minDuration2, joinAcrossGaps,
-                                        maxGap, maxGap2, coldSpells, roundRes,
+                                        maxGap, maxGap2, false, roundRes,
                                         n_threads, category, southHemisphere);
     p.compression = compression;
     p.slim = slim;
-    hw3::detect_events_multi(Rcpp::as<std::vector<std::string>>(files), clim_file,
-                             events_file, var_name, p, opt_str(threshClim2_files),
-                             threshClim2_var_name, skip_bad_files, daily_file, proto_file,
+    hw3::detect_events_multi(Rcpp::as<std::vector<std::string>>(files),
+                             make_analyses(clim_file, pctile, coldSpells, events_file, daily_file, proto_file),
+                             var_name, p, opt_str(threshClim2_files),
+                             threshClim2_var_name, skip_bad_files,
                              hw3::make_subset(opt_dbl(lon_range), opt_dbl(lat_range), {},
                                               -1, {}));
+}
+
+// Climatology and event detection (detect3) from one read of the input:
+// one clim_file, pctile, coldSpells and output path of each product per
+// analysis
+// [[Rcpp::export]]
+void hw3_detect_all(Rcpp::CharacterVector files,
+                    bool multi,
+                    std::string var_name,
+                    Rcpp::CharacterVector climatologyPeriod,
+                    Rcpp::Nullable<Rcpp::NumericVector> lon_range,
+                    Rcpp::Nullable<Rcpp::NumericVector> lat_range,
+                    Rcpp::Nullable<Rcpp::CharacterVector> time_range,
+                    int depth,
+                    Rcpp::Nullable<Rcpp::NumericVector> depth_range,
+                    int maxPadLength,
+                    int windowHalfWidth,
+                    bool smoothPercentile,
+                    int smoothPercentileWidth,
+                    int roundClm,
+                    bool detrend,
+                    Rcpp::CharacterVector clim_file,
+                    Rcpp::NumericVector pctile,
+                    Rcpp::LogicalVector coldSpells,
+                    Rcpp::CharacterVector events_file,
+                    Rcpp::CharacterVector daily_file,
+                    Rcpp::CharacterVector proto_file,
+                    int minDuration,
+                    int minDuration2,
+                    bool joinAcrossGaps,
+                    int maxGap,
+                    int maxGap2,
+                    int roundRes,
+                    bool category,
+                    bool southHemisphere,
+                    Rcpp::Nullable<Rcpp::CharacterVector> threshClim2_files,
+                    std::string threshClim2_var_name,
+                    bool slim,
+                    int n_threads,
+                    int compression,
+                    bool skip_bad_files) {
+    hw3::ClimParams cp = clim_params(maxPadLength, windowHalfWidth, {}, smoothPercentile,
+                                     smoothPercentileWidth, false, roundClm, n_threads,
+                                     detrend);
+    cp.compression = compression;
+    hw3::DetectParams p = detect_params(minDuration, minDuration2, joinAcrossGaps,
+                                        maxGap, maxGap2, false, roundRes,
+                                        n_threads, category, southHemisphere);
+    p.compression = compression;
+    p.slim = slim;
+    hw3::detect_all(Rcpp::as<std::vector<std::string>>(files), multi, var_name,
+                    Rcpp::as<std::string>(climatologyPeriod[0]),
+                    Rcpp::as<std::string>(climatologyPeriod[1]),
+                    hw3::make_subset(opt_dbl(lon_range), opt_dbl(lat_range),
+                                     opt_str(time_range), depth, opt_dbl(depth_range)),
+                    cp, p,
+                    make_analyses(clim_file, pctile, coldSpells, events_file, daily_file,
+                                  proto_file),
+                    opt_str(threshClim2_files), threshClim2_var_name, skip_bad_files);
 }
 
 // Per-day detection on arrays (detect_event_array3). temp, seas and thresh

@@ -24,6 +24,7 @@
 #'
 #' @param event_file Path to the event NetCDF file from \code{\link{detect_event3}}.
 #' @param clim_file Path to the climatology NetCDF from \code{\link{ts2clm3}}.
+#'   If it holds several thresholds, the one the events were detected with is used.
 #'   Only required when the event file does not contain pre-computed categories.
 #' @param hemisphere Character. Either \code{"south"} (default, austral:
 #'   DJF = Summer) or \code{"north"} (boreal: DJF = Winter).

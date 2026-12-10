@@ -23,7 +23,8 @@ of daily files (one time step each, e.g. daily-global OSTIA/GHRSST). Only
 files covering \code{time_range} should be passed for a directory/vector.
 The variable is auto-detected unless \code{var_name} is given.}
 
-\item{clim_file}{Path to the climatology NetCDF from \code{\link{ts2clm3}}.}
+\item{clim_file}{Path to the climatology NetCDF from \code{\link{ts2clm3}}.
+If it holds several thresholds, the one the events were detected with is used.}
 
 \item{event_file}{Path to the events NetCDF from \code{\link{detect_event3}}.}
 

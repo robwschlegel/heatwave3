@@ -118,9 +118,14 @@ static void compute_and_write_clim(GridData& gd,
                                    const std::string& source_label,
                                    const std::string& cp0, const std::string& cp1,
                                    const ClimParams& p) {
-    if (files_out.empty() || files_out.size() != p.pctile.size()) {
-        throw std::runtime_error("One output file is needed for each percentile.");
+    const bool one_file = files_out.size() == 1;
+    if (p.pctile.empty() || (!one_file && files_out.size() != p.pctile.size())) {
+        throw std::runtime_error("Give one output file, or one for each percentile.");
     }
+    std::vector<double> sorted = p.pctile;
+    std::sort(sorted.begin(), sorted.end());
+    if (one_file && std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end())
+        throw std::runtime_error("The percentiles of one climatology file must differ.");
     WriteOpts wo = write_opts(p.compression, p.n_threads);
     int clim_start_jd = parse_date_to_jd(cp0);
     int clim_end_jd = parse_date_to_jd(cp1);
@@ -164,11 +169,18 @@ static void compute_and_write_clim(GridData& gd,
     for (size_t k = 0; k < files_out.size(); ++k) {
         out() << "Writing climatology to " << files_out[k] << "..." << std::endl;
 
+        std::vector<const std::vector<double>*> th;
+        std::vector<double> pct;
+        for (size_t j = 0; j < thresh.size(); ++j) {
+            if (!one_file && j != k) continue;
+            th.push_back(&thresh[j]);
+            pct.push_back(p.pctile[j]);
+        }
         write_clim_netcdf(
             files_out[k], gd.lon, gd.lat, gd.nlon, gd.nlat,
-            seas, thresh[k], var_clim, p.compute_var,
+            seas, th, var_clim, p.compute_var,
             source_label, cp0, cp1,
-            p.pctile[k], p.windowHalfWidth, p.smoothPercentileWidth,
+            pct, p.windowHalfWidth, p.smoothPercentileWidth,
             gd.temp_units, gd.ndepth, gd.depth, wo
         );
     }
@@ -215,9 +227,9 @@ void write_const_clim(const std::string& file_in, const std::string& clim_file,
     std::vector<double> thresh(grid_size, threshold);
 
     write_clim_netcdf(clim_file, gd.lon, gd.lat, gd.nlon, gd.nlat,
-                      seas, thresh, {}, false,
+                      seas, {&thresh}, {}, false,
                       file_in, "static", "static",
-                      90.0, 5, 31, gd.temp_units);
+                      {}, 5, 31, gd.temp_units);
 }
 
 // ---- Event detection ----
@@ -261,12 +273,11 @@ static std::vector<int> time_window(const SubsetSpec& s) {
 // always runs (the daily/proto series need event membership).
 static void detect_and_write_events(GridData& gd, ClimData& cd,
                                     const GridData* thresh2_gd,
-                                    const std::string& events_file,
                                     const std::string& source_label,
-                                    const std::string& clim_file,
                                     const DetectParams& p,
-                                    const std::string& daily_file,
-                                    const std::string& proto_file) {
+                                    const Analysis& a) {
+    const std::string &events_file = a.events_file, &daily_file = a.daily_file,
+                      &proto_file = a.proto_file, &clim_file = a.clim_file;
     if (gd.nlon != cd.nlon || gd.nlat != cd.nlat || gd.ndepth != cd.ndepth) {
         throw std::runtime_error(strf(
             "Grid mismatch: SST is %d x %d x %d depth but climatology is %d x %d x %d depth",
@@ -413,74 +424,125 @@ static void detect_and_write_events(GridData& gd, ClimData& cd,
                 ds_rel, dp_rel, de_rel, ref_jd,
                 source_label, clim_file,
                 p.minDuration, p.maxGap, p.coldSpells,
-                p.southHemisphere, gd.temp_units, event_depth, wo
+                p.southHemisphere, gd.temp_units, event_depth, wo, cd.pctile
             );
             out() << "Done." << std::endl;
         }
     }
 }
 
-void detect_events(const std::string& file_in, const std::string& clim_file,
-                   const std::string& events_file, std::string var_name,
-                   const DetectParams& p,
+// The climatology of every analysis, checked before any SST is read
+static std::vector<ClimData> read_climatologies(const std::vector<Analysis>& analyses,
+                                                const SubsetSpec& region = SubsetSpec()) {
+    if (analyses.empty()) throw std::runtime_error("No analysis to run.");
+    std::vector<ClimData> cds;
+    for (const auto& a : analyses) {
+        out() << "Reading climatology from " << a.clim_file << "..." << std::endl;
+        cds.push_back(read_clim_netcdf(a.clim_file, region, a.pctile));
+        const ClimData &c = cds.back(), &c0 = cds.front();
+        if (c.lon != c0.lon || c.lat != c0.lat || c.depth != c0.depth)
+            throw std::runtime_error("The climatologies of one call must share a grid: " +
+                                     a.clim_file + " differs from " + analyses[0].clim_file + ".");
+    }
+    return cds;
+}
+
+static void run_analyses(GridData& gd, std::vector<ClimData>& cds, const GridData* thresh2_gd,
+                         const std::string& source_label, const DetectParams& p,
+                         const std::vector<Analysis>& analyses) {
+    for (size_t k = 0; k < analyses.size(); ++k) {
+        if (analyses.size() > 1)
+            out() << "Analysis " << k + 1 << " of " << analyses.size() << std::endl;
+        DetectParams q = p;
+        q.coldSpells = analyses[k].coldSpells;
+        detect_and_write_events(gd, cds[k], thresh2_gd, source_label, q, analyses[k]);
+    }
+}
+
+// SST or threshClim2: one file, or several daily files when `multi`
+static GridData read_grid(const std::vector<std::string>& files, bool multi,
+                          std::string var_name, const SubsetSpec& ss, bool skip_bad_files,
+                          const std::string& what) {
+    if (!multi) {
+        if (var_name.empty()) var_name = detect_sst_variable(files[0]);
+        out() << "Reading " << what << " from " << files[0] << "..." << std::endl;
+        return read_sst_netcdf(files[0], var_name, ss);
+    }
+    if (var_name.empty() && !skip_bad_files && !files.empty())
+        var_name = detect_sst_variable(files[0]);
+    out() << "Reading " << what << " from " << files.size() << " daily files..." << std::endl;
+    return read_sst_multi_netcdf(files, var_name, ss, skip_bad_files);
+}
+
+static std::unique_ptr<GridData> read_thresh2(const std::vector<std::string>& files, bool multi,
+                                              const std::string& var_name, const SubsetSpec& ss,
+                                              bool skip_bad_files) {
+    if (files.empty()) return nullptr;
+    return std::unique_ptr<GridData>(new GridData(
+        read_grid(files, multi, var_name, ss, skip_bad_files, "secondary threshold")));
+}
+
+static std::string source_label(const std::vector<std::string>& files, bool multi) {
+    return multi ? std::to_string(files.size()) + " daily files" : files[0];
+}
+
+static void detect_files(const std::vector<std::string>& files, bool multi,
+                         const std::vector<Analysis>& analyses, const std::string& var_name,
+                         const DetectParams& p,
+                         const std::vector<std::string>& threshClim2_files,
+                         const std::string& threshClim2_var_name,
+                         bool skip_bad_files, const SubsetSpec& region) {
+    std::vector<ClimData> cds = read_climatologies(analyses, region);
+    SubsetSpec ss = clim_extent_subset(cds[0], time_window(region));
+    GridData gd = read_grid(files, multi, var_name, ss, skip_bad_files, "SST data");
+    auto thresh2_gd = read_thresh2(threshClim2_files, multi, threshClim2_var_name, ss,
+                                   skip_bad_files);
+    run_analyses(gd, cds, thresh2_gd.get(), source_label(files, multi), p, analyses);
+}
+
+void detect_events(const std::string& file_in, const std::vector<Analysis>& analyses,
+                   std::string var_name, const DetectParams& p,
                    const std::string& threshClim2_file,
                    const std::string& threshClim2_var_name,
-                   const std::string& daily_file, const std::string& proto_file,
                    const SubsetSpec& region) {
-    out() << "Reading climatology from " << clim_file << "..." << std::endl;
-    ClimData cd = read_clim_netcdf(clim_file, region);
-    SubsetSpec ss = clim_extent_subset(cd, time_window(region));
-
-    if (var_name.empty()) var_name = detect_sst_variable(file_in);
-
-    out() << "Reading SST data from " << file_in << "..." << std::endl;
-    GridData gd = read_sst_netcdf(file_in, var_name, ss);
-
-    std::unique_ptr<GridData> thresh2_gd;
-    if (!threshClim2_file.empty()) {
-        std::string t2_var = threshClim2_var_name;
-        if (t2_var.empty()) t2_var = detect_sst_variable(threshClim2_file);
-        out() << "Reading secondary threshold from " << threshClim2_file << "..." << std::endl;
-        thresh2_gd.reset(new GridData(read_sst_netcdf(threshClim2_file, t2_var, ss)));
-    }
-
-    detect_and_write_events(gd, cd, thresh2_gd.get(), events_file, file_in, clim_file,
-                            p, daily_file, proto_file);
+    std::vector<std::string> thresh2;
+    if (!threshClim2_file.empty()) thresh2.push_back(threshClim2_file);
+    detect_files({file_in}, false, analyses, var_name, p, thresh2, threshClim2_var_name,
+                 false, region);
 }
 
 void detect_events_multi(const std::vector<std::string>& files,
-                         const std::string& clim_file,
-                         const std::string& events_file, std::string var_name,
+                         const std::vector<Analysis>& analyses, std::string var_name,
                          const DetectParams& p,
                          const std::vector<std::string>& threshClim2_files,
                          const std::string& threshClim2_var_name,
                          bool skip_bad_files,
-                         const std::string& daily_file, const std::string& proto_file,
                          const SubsetSpec& region) {
-    out() << "Reading climatology from " << clim_file << "..." << std::endl;
-    ClimData cd = read_clim_netcdf(clim_file, region);
-    SubsetSpec ss = clim_extent_subset(cd, time_window(region));
+    detect_files(files, true, analyses, var_name, p, threshClim2_files, threshClim2_var_name,
+                 skip_bad_files, region);
+}
 
-    if (var_name.empty() && !skip_bad_files && !files.empty())
-        var_name = detect_sst_variable(files[0]);
-
-    out() << "Reading " << files.size() << " daily files..." << std::endl;
-    GridData gd = read_sst_multi_netcdf(files, var_name, ss, skip_bad_files);
-
-    std::unique_ptr<GridData> thresh2_gd;
-    if (!threshClim2_files.empty()) {
-        std::string t2_var = threshClim2_var_name;
-        if (t2_var.empty() && !skip_bad_files)
-            t2_var = detect_sst_variable(threshClim2_files[0]);
-        out() << "Reading " << threshClim2_files.size()
-              << " secondary threshold files..." << std::endl;
-        thresh2_gd.reset(new GridData(read_sst_multi_netcdf(threshClim2_files, t2_var, ss,
-                                                            skip_bad_files)));
+void detect_all(const std::vector<std::string>& files, bool multi, std::string var_name,
+                const std::string& clim_start, const std::string& clim_end,
+                const SubsetSpec& ss, ClimParams cp, const DetectParams& p,
+                const std::vector<Analysis>& analyses,
+                const std::vector<std::string>& threshClim2_files,
+                const std::string& threshClim2_var_name, bool skip_bad_files) {
+    std::vector<std::string> clim_files;
+    cp.pctile.clear();
+    for (const auto& a : analyses) {
+        clim_files.push_back(a.clim_file);
+        cp.pctile.push_back(a.pctile);
     }
+    GridData gd = read_grid(files, multi, var_name, ss, skip_bad_files, "SST data");
+    std::string label = source_label(files, multi);
+    compute_and_write_clim(gd, clim_files, label, clim_start, clim_end, cp);
 
-    std::string source_label = std::to_string(files.size()) + " daily files";
-    detect_and_write_events(gd, cd, thresh2_gd.get(), events_file, source_label, clim_file,
-                            p, daily_file, proto_file);
+    // Detection uses the climatologies as stored, as detect_event3() would
+    std::vector<ClimData> cds = read_climatologies(analyses);
+    auto thresh2_gd = read_thresh2(threshClim2_files, multi, threshClim2_var_name,
+                                   clim_extent_subset(cds[0], time_window(ss)), skip_bad_files);
+    run_analyses(gd, cds, thresh2_gd.get(), label, p, analyses);
 }
 
 // ---- Per-day detection on arrays ----
@@ -603,6 +665,13 @@ static DailyCatResult daily_cat_core(const GridData& gd, const ClimData& cd,
     return res;
 }
 
+// The climatology for an events file: with several thresholds, the one the
+// events were detected with
+static ClimData read_clim_for(const std::string& clim_file, const EventData& ed) {
+    const bool several = clim_thresholds(clim_file).size() > 1;
+    return read_clim_netcdf(clim_file, SubsetSpec(), several ? ed.pctile : NA_DOUBLE);
+}
+
 // Daily marine-heatwave / cold-spell categories for a date window, built from a
 // single multi-time SST file + a heatwave3 climatology + a heatwave3 events
 // file. Only the SST time-window is read (hyperslab); no detection is re-run.
@@ -612,11 +681,11 @@ DailyCatResult category_daily(const std::string& sst_file,
                               const std::vector<int>& t_jd_range,
                               std::string var_name, bool coldSpells,
                               double ice_thresh, int roundRes) {
-    ClimData cd = read_clim_netcdf(clim_file);
+    EventData ed = read_event_netcdf(event_file);
+    ClimData cd = read_clim_for(clim_file, ed);
     SubsetSpec ss = clim_extent_subset(cd, t_jd_range);
     if (var_name.empty()) var_name = detect_sst_variable(sst_file);
     GridData gd = read_sst_netcdf(sst_file, var_name, ss);
-    EventData ed = read_event_netcdf(event_file);
     return daily_cat_core(gd, cd, ed, coldSpells, ice_thresh, roundRes);
 }
 
@@ -629,12 +698,12 @@ DailyCatResult category_daily_multi(const std::vector<std::string>& files,
                                     std::string var_name, bool coldSpells,
                                     double ice_thresh, int roundRes,
                                     bool skip_bad_files) {
-    ClimData cd = read_clim_netcdf(clim_file);
+    EventData ed = read_event_netcdf(event_file);
+    ClimData cd = read_clim_for(clim_file, ed);
     SubsetSpec ss = clim_extent_subset(cd, t_jd_range);
     if (var_name.empty() && !skip_bad_files && !files.empty())
         var_name = detect_sst_variable(files[0]);
     GridData gd = read_sst_multi_netcdf(files, var_name, ss, skip_bad_files);
-    EventData ed = read_event_netcdf(event_file);
     return daily_cat_core(gd, cd, ed, coldSpells, ice_thresh, roundRes);
 }
 
@@ -690,7 +759,7 @@ CategoryResult category(const std::string& event_file,
         if (clim_file.empty() || sst_files.empty())
             throw std::runtime_error("Event file has no pre-computed categories; clim_file and "
                                      "sst_file are required to compute them.");
-        ClimData cd = read_clim_netcdf(clim_file);
+        ClimData cd = read_clim_for(clim_file, ed);
         SubsetSpec ss = clim_extent_subset(cd);
         GridData gd;
         if (sst_files.size() == 1) {

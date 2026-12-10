@@ -17,7 +17,8 @@ _RETURNS = ("event", "daily", "voxel")
 
 def detect_blob3(sst_file, clim_file, var_name=None, wrapDateline=False, minVoxels=1,
                  topN=None, rankBy="cumI_km2_day", coldSpells=False,
-                 return_=("event", "daily"), skip_bad_files=False, connectivity=6):
+                 return_=("event", "daily"), skip_bad_files=False, connectivity=6,
+                 pctile=None):
     """Detect spatially connected marine heatwave (or cold-spell) blobs.
 
     Builds the exceedance mask (``temp > thresh``, or ``temp < thresh`` for
@@ -71,6 +72,9 @@ def detect_blob3(sst_file, clim_file, var_name=None, wrapDateline=False, minVoxe
         or 28 neighbours in all. Higher settings only merge blobs. Adjacency
         is by grid index, so a space-time diagonal stands for a displacement
         of one grid cell per day.
+    pctile : float, optional
+        Percentile of the threshold to use. Needed only when ``clim_file``
+        holds several (see :func:`ts2clm3`); ``None`` uses the only one.
 
     Returns
     -------
@@ -104,7 +108,7 @@ def detect_blob3(sst_file, clim_file, var_name=None, wrapDateline=False, minVoxe
 
     tmp_dir = local_dir(clim_file, sst_file)
     with clim_input(clim_file, tmp_dir) as f:
-        cd = _core.hw3_read_clim_nc(f)
+        cd = _core.hw3_read_clim_nc(f, np.nan if pctile is None else float(pctile))
     if len(cd["lon"]) < 2 or len(cd["lat"]) < 2:
         raise ValueError("detect_blob3 requires at least two longitude and two latitude "
                          "cells to compute cell area.")

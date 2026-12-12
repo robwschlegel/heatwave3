@@ -18,7 +18,8 @@ detect_blob3(
   coldSpells = FALSE,
   return = c("event", "daily"),
   skip_bad_files = FALSE,
-  connectivity = 6L
+  connectivity = 6L,
+  pctile = NULL
 )
 ```
 
@@ -108,6 +109,13 @@ detect_blob3(
   `18` (adds edges, including space-time diagonals) or `26` (all
   neighbours). Depth levels join only straight up and down, whatever the
   setting. See **Connectivity**.
+
+- pctile:
+
+  Percentile of the threshold to use. Needed only when `clim_file` holds
+  several (see
+  [`ts2clm3`](https://robwschlegel.github.io/heatwave3/reference/ts2clm3.md));
+  `NULL` (the default) uses the only one.
 
 ## Value
 
@@ -221,18 +229,18 @@ stem <- tempfile()
 ts2clm3(sst_file, name = stem,
         climatologyPeriod = c("1982-01-01", "2011-12-31"),
         n_threads = 2)
-#> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...
+#> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Computing climatology with 2 thread(s)...
-#> 
+#>
   6/6 pixels (100%)
-#> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd5d3ade6f_clim.nc...
+#> Writing climatology to /tmp/file13570319bd8fe_clim.nc...
 #> Done.
-#> 
+#>
 #> ------------------------------------------------------------------
-#> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd5d3ade6f_clim.nc
+#> Climatology written to: /tmp/file13570319bd8fe_clim.nc
 #> Rows (long format): 2,196   grid: 2 lon x 3 lat
-#> 
+#>
 #> Head:
 #>      lon     lat doy     seas   thresh
 #> 1 26.525 -34.125   1 294.4175 295.9932
@@ -240,7 +248,7 @@ ts2clm3(sst_file, name = stem,
 #> 3 26.525 -34.125   3 294.5055 296.0700
 #> 4 26.525 -34.125   4 294.5491 296.1114
 #> 5 26.525 -34.125   5 294.5922 296.1533
-#> 
+#>
 #> Tail:
 #>         lon     lat doy     seas   thresh
 #> 2192 26.575 -34.025 362 293.5284 295.1877
@@ -248,14 +256,14 @@ ts2clm3(sst_file, name = stem,
 #> 2194 26.575 -34.025 364 293.6041 295.2490
 #> 2195 26.575 -34.025 365 293.6456 295.2806
 #> 2196 26.575 -34.025 366 293.6883 295.3129
-#> 
+#>
 #> Summary:
 #>   ocean pixels (valid climatology): 6
 #>   seas:   291.1 to 295.6
 #>   thresh: 292.4 to 297.6
-#> 
-#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd5d3ade6f_clim.nc", n = 20)
-#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd5d3ade6f_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
+#>
+#> Examine with  hw3_export("/tmp/file13570319bd8fe_clim.nc", n = 20)
+#> or export with hw3_export("/tmp/file13570319bd8fe_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
 
 # Step 2: detect spatial blobs (heatwaves)
@@ -310,18 +318,18 @@ stem_cold <- tempfile()
 ts2clm3(sst_file, name = stem_cold,
         climatologyPeriod = c("1982-01-01", "2011-12-31"),
         pctile = 10, n_threads = 2)
-#> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...
+#> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Computing climatology with 2 thread(s)...
-#> 
+#>
   6/6 pixels (100%)
-#> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd43e1793a_clim.nc...
+#> Writing climatology to /tmp/file135706ec32523_clim.nc...
 #> Done.
-#> 
+#>
 #> ------------------------------------------------------------------
-#> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd43e1793a_clim.nc
+#> Climatology written to: /tmp/file135706ec32523_clim.nc
 #> Rows (long format): 2,196   grid: 2 lon x 3 lat
-#> 
+#>
 #> Head:
 #>      lon     lat doy     seas   thresh
 #> 1 26.525 -34.125   1 294.4175 292.6069
@@ -329,7 +337,7 @@ ts2clm3(sst_file, name = stem_cold,
 #> 3 26.525 -34.125   3 294.5055 292.6917
 #> 4 26.525 -34.125   4 294.5491 292.7345
 #> 5 26.525 -34.125   5 294.5922 292.7736
-#> 
+#>
 #> Tail:
 #>         lon     lat doy     seas   thresh
 #> 2192 26.575 -34.025 362 293.5284 291.6923
@@ -337,14 +345,14 @@ ts2clm3(sst_file, name = stem_cold,
 #> 2194 26.575 -34.025 364 293.6041 291.7575
 #> 2195 26.575 -34.025 365 293.6456 291.8012
 #> 2196 26.575 -34.025 366 293.6883 291.8445
-#> 
+#>
 #> Summary:
 #>   ocean pixels (valid climatology): 6
 #>   seas:   291.1 to 295.6
 #>   thresh: 289.7 to 293.5
-#> 
-#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd43e1793a_clim.nc", n = 20)
-#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd43e1793a_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
+#>
+#> Examine with  hw3_export("/tmp/file135706ec32523_clim.nc", n = 20)
+#> or export with hw3_export("/tmp/file135706ec32523_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
 
 mcs <- detect_blob3(
@@ -360,18 +368,18 @@ stem_4d <- tempfile()
 ts2clm3(glorys_file, name = stem_4d,
         climatologyPeriod = c("1993-01-01", "2019-12-31"),
         depth_range = c(0, 10), n_threads = 2)
-#> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/glorys_depth_test.nc...
+#> Reading SST data from heatwave3/extdata/glorys_depth_test.nc...
 #> Grid: 2 lon x 2 lat x 5 depth x 11688 time = 20 pixels
 #> Computing climatology with 2 thread(s)...
-#> 
+#>
   20/20 pixels (100%)
-#> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd7ddf1a7_clim.nc...
+#> Writing climatology to /tmp/file135704dbb55a4_clim.nc...
 #> Done.
-#> 
+#>
 #> ------------------------------------------------------------------
-#> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd7ddf1a7_clim.nc
+#> Climatology written to: /tmp/file135704dbb55a4_clim.nc
 #> Rows (long format): 7,320   grid: 2 lon x 2 lat
-#> 
+#>
 #> Head:
 #>        lon       lat doy    seas  thresh    depth
 #> 1 25.16667 -34.91667   1 24.4399 25.7963 0.494025
@@ -379,7 +387,7 @@ ts2clm3(glorys_file, name = stem_4d,
 #> 3 25.16667 -34.91667   3 24.5145 25.8679 0.494025
 #> 4 25.16667 -34.91667   4 24.5506 25.9044 0.494025
 #> 5 25.16667 -34.91667   5 24.5857 25.9402 0.494025
-#> 
+#>
 #> Tail:
 #>        lon       lat doy    seas  thresh    depth
 #> 7316 25.25 -34.83333 362 24.0061 25.4965 5.078224
@@ -387,14 +395,14 @@ ts2clm3(glorys_file, name = stem_4d,
 #> 7318 25.25 -34.83333 364 24.0788 25.5742 5.078224
 #> 7319 25.25 -34.83333 365 24.1164 25.6112 5.078224
 #> 7320 25.25 -34.83333 366 24.1542 25.6515 5.078224
-#> 
+#>
 #> Summary:
 #>   ocean pixels (valid climatology): 4
 #>   seas:   20.98 to 25.55
 #>   thresh:    22 to 26.92
-#> 
-#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd7ddf1a7_clim.nc", n = 20)
-#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd7ddf1a7_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
+#>
+#> Examine with  hw3_export("/tmp/file135704dbb55a4_clim.nc", n = 20)
+#> or export with hw3_export("/tmp/file135704dbb55a4_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
 
 blobs_4d <- detect_blob3(

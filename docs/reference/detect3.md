@@ -4,7 +4,8 @@ The primary entry point for `heatwave3`. Runs
 [`ts2clm3`](https://robwschlegel.github.io/heatwave3/reference/ts2clm3.md)
 followed by
 [`detect_event3`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md)
-in a single call, with optional inline category computation.
+in a single call, reading the input only once, with optional inline
+category computation.
 
 ## Usage
 
@@ -58,7 +59,9 @@ detect3(
   Output base name (a path stem) shared by both stages. Produces
   `paste0(name, "_clim.nc")` and `paste0(name, "_events.nc")` (plus the
   per-day products; see `daily` and `protoEvent`). The directory must
-  exist.
+  exist. A vector of names, with one `pctile` for each, runs several
+  analyses from the one read and writes separate files for each. To
+  share files between percentiles, give one name; see `pctile`.
 
 - climatologyPeriod:
 
@@ -107,7 +110,11 @@ detect3(
 - pctile:
 
   Percentile for threshold. Default `90` (heatwaves); use `10` for
-  cold-spells.
+  cold-spells. A vector runs several analyses from the one read, e.g.
+  `pctile = c(90, 10), coldSpells = c(FALSE, TRUE)`. With one `name`
+  they share one climatology file and one per-day file, in which the
+  values common to all are stored once; see *Several analyses* in
+  [`detect_event3`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md).
 
 - smoothPercentile:
 
@@ -156,7 +163,8 @@ detect3(
 
 - coldSpells:
 
-  Detect cold-spells? Default `FALSE`.
+  Detect cold-spells? Default `FALSE`. May be a vector, one for each
+  `pctile`.
 
 - category:
 
@@ -222,7 +230,10 @@ detect3(
 ## Value
 
 Invisibly returns a named character vector of the NetCDF files written
-(`clim` plus a subset of `events`, `daily`, `protoevents`). Use
+(`clim` plus a subset of `events`, `daily`, `protoevents`), or a list of
+these, one for each `name`, when there are several. With several
+`pctile`s for one `name`, the event tables are named `events_p90`,
+`events_p10`, etc. Use
 [`hw3_export`](https://robwschlegel.github.io/heatwave3/reference/hw3_export.md)
 to read or export any of them.
 
@@ -234,52 +245,21 @@ sst_file <- system.file("extdata/sst_test.nc", package = "heatwave3")
 
 detect3(sst_file, name = file.path(tempdir(), "demo"),
         climatologyPeriod = c("1982-01-01", "2011-12-31"))
-#> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...
+#> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Computing climatology with 1 thread(s)...
-#> 
+#>
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
   4/6 pixels (66%)
   5/6 pixels (83%)
   6/6 pixels (100%)
-#> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc...
+#> Writing climatology to /tmp/demo_clim.nc...
 #> Done.
-#> 
-#> ------------------------------------------------------------------
-#> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc
-#> Rows (long format): 2,196   grid: 2 lon x 3 lat
-#> 
-#> Head:
-#>      lon     lat doy     seas   thresh
-#> 1 26.525 -34.125   1 294.4175 295.9932
-#> 2 26.525 -34.125   2 294.4615 296.0291
-#> 3 26.525 -34.125   3 294.5055 296.0700
-#> 4 26.525 -34.125   4 294.5491 296.1114
-#> 5 26.525 -34.125   5 294.5922 296.1533
-#> 
-#> Tail:
-#>         lon     lat doy     seas   thresh
-#> 2192 26.575 -34.025 362 293.5284 295.1877
-#> 2193 26.575 -34.025 363 293.5648 295.2171
-#> 2194 26.575 -34.025 364 293.6041 295.2490
-#> 2195 26.575 -34.025 365 293.6456 295.2806
-#> 2196 26.575 -34.025 366 293.6883 295.3129
-#> 
-#> Summary:
-#>   ocean pixels (valid climatology): 6
-#>   seas:   291.1 to 295.6
-#>   thresh: 292.4 to 297.6
-#> 
-#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc", n = 20)
-#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
-#> ------------------------------------------------------------------
-#> Reading climatology from /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc...
-#> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Detecting events with 1 thread(s)...
-#> 
+#>
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -287,13 +267,42 @@ detect3(sst_file, name = file.path(tempdir(), "demo"),
   5/6 pixels (83%)
   6/6 pixels (100%)
 #> Found 609 events across 6 pixels
-#> Writing events to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc...
+#> Writing events to /tmp/demo_events.nc...
 #> Done.
-#> 
+#>
 #> ------------------------------------------------------------------
-#> Events written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc
+#> Climatology written to: /tmp/demo_clim.nc
+#> Rows (long format): 2,196   grid: 2 lon x 3 lat
+#>
+#> Head:
+#>      lon     lat doy     seas   thresh
+#> 1 26.525 -34.125   1 294.4175 295.9932
+#> 2 26.525 -34.125   2 294.4615 296.0291
+#> 3 26.525 -34.125   3 294.5055 296.0700
+#> 4 26.525 -34.125   4 294.5491 296.1114
+#> 5 26.525 -34.125   5 294.5922 296.1533
+#>
+#> Tail:
+#>         lon     lat doy     seas   thresh
+#> 2192 26.575 -34.025 362 293.5284 295.1877
+#> 2193 26.575 -34.025 363 293.5648 295.2171
+#> 2194 26.575 -34.025 364 293.6041 295.2490
+#> 2195 26.575 -34.025 365 293.6456 295.2806
+#> 2196 26.575 -34.025 366 293.6883 295.3129
+#>
+#> Summary:
+#>   ocean pixels (valid climatology): 6
+#>   seas:   291.1 to 295.6
+#>   thresh: 292.4 to 297.6
+#>
+#> Examine with  hw3_export("/tmp/demo_clim.nc", n = 20)
+#> or export with hw3_export("/tmp/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
+#> ------------------------------------------------------------------
+#>
+#> ------------------------------------------------------------------
+#> Events written to: /tmp/demo_events.nc
 #> Rows (long format): 609
-#> 
+#>
 #> Head:
 #>      lon     lat pixel_index event_no date_start  date_peak   date_end duration
 #> 1 26.525 -34.125           0        1 1982-11-06 1982-11-14 1982-11-24       19
@@ -325,7 +334,7 @@ detect3(sst_file, name = file.path(tempdir(), "demo"),
 #> 3            0.0677                  1773.69     0.0579       0.0985
 #> 4            0.3945                  2062.97     0.7383       0.2044
 #> 5            0.1824                  1764.43     0.2438       0.1360
-#> 
+#>
 #> Tail:
 #>        lon     lat pixel_index event_no date_start  date_peak   date_end
 #> 605 26.575 -34.025           5       98 2019-07-07 2019-07-11 2019-07-14
@@ -357,15 +366,15 @@ detect3(sst_file, name = file.path(tempdir(), "demo"),
 #> 607            0.9940                  3531.97     0.5238       0.4265
 #> 608            0.4723                  1469.07     0.6940       0.4588
 #> 609            0.1695                  2050.83     0.4821       0.1454
-#> 
+#>
 #> Summary:
 #>   events: 609   pixels with events: 6
 #>   dates:  1982-11-06 to 2020-09-26
 #>   duration (days):     5 to    38
 #>   intensity_max:   1.314 to 4.911
-#> 
-#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc", n = 20)
-#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
+#>
+#> Examine with  hw3_export("/tmp/demo_events.nc", n = 20)
+#> or export with hw3_export("/tmp/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
 # }
 ```

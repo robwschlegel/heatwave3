@@ -241,3 +241,32 @@ def test_xarray_apply_ufunc_with_dask_matches_one_call(case):
     for got, expected, name in zip(out, ref, names):
         assert got.chunks[0] == (2, 2, 2), name
         np.testing.assert_array_equal(got.values, expected, err_msg=name)
+
+
+@pytest.mark.parametrize("cold", [True, False])
+def test_joined_gap_does_not_inflate_daily_or_event_severity(tmp_path, cold):
+    netcdf = pytest.importorskip("netCDF4")
+    sst, clim = tmp_path / "sst.nc", tmp_path / "clim.nc"
+    write_window(sst, 0, 11)
+    # Two moderate runs joined across day 6. Only that day's climatology
+    # has the seasonal mean on the unusual side of the threshold.
+    direction = -1 if cold else 1
+    with netcdf.Dataset(sst, "r+") as f:
+        f["analysed_sst"][:] = 290 + direction * 0.5
+        f["analysed_sst"][5] = 290 - direction * 0.5
+    _core.hw3_write_const_clim(str(sst), str(clim), "", 290)
+    with netcdf.Dataset(clim, "r+") as f:
+        f["seas"][:] = 290 - direction
+        f["seas"][:, :, 5] = 290 + direction
+
+    out = hw3.detect_event3(sst, tmp_path / "joined", clim, coldSpells=cold,
+                            category=True, daily="also", quiet=True)
+    daily = read_daily(out["daily"])
+    assert daily["event"].all()
+    assert (daily["category"][:, 5] == 0).all()
+    np.testing.assert_array_equal((daily["category"] == 1).sum(axis=1), 10)
+
+    events = hw3.category3(out["events"])
+    assert len(events) == len(daily["event"])
+    assert (events["p_moderate"] == 91).all()  # 10 of the 11 days
+    assert (events[["p_strong", "p_severe", "p_extreme"]] == 0).all().all()

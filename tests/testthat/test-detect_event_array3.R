@@ -175,3 +175,16 @@ test_that("detect_event_array3 gives the same results on any number of threads",
                              n_threads = 2)
   expect_identical(two, one)
 })
+
+test_that("a joined gap must cross the threshold to receive a daily category", {
+  # A cold threshold above the seasonal mean reverses the higher levels.
+  # Day 6 misses the threshold and day 7 ties it. Both belong to the event.
+  temp <- c(rep(19, 5), 20.2, 20.1, rep(19, 5))
+  for (cold in c(TRUE, FALSE)) {
+    x <- if (cold) temp else 40 - temp
+    threshold <- if (cold) 20.1 else 19.9
+    r <- detect_event_array3(x, rep(20, 12), rep(threshold, 12), coldSpells = cold)
+    expect_true(all(r$event))
+    expect_identical(r$category[6:7], c(0L, 0L))
+  }
+})

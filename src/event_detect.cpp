@@ -118,9 +118,12 @@ static int day_category(double temp, const double* lv, bool coldSpells) {
     if (is_na(temp)) return 0;
     for (int k = 0; k < 4; ++k)
         if (is_na(lv[k])) return 0;
-    for (int k = 3; k >= 0; --k)
-        if (coldSpells ? (temp < lv[k]) : (temp > lv[k])) return k + 1;
-    return 0;
+    // A joined gap can miss the threshold yet cross a higher level when
+    // the percentile and seasonal mean are reversed. Require each level
+    // in turn, starting with the actual threshold.
+    for (int k = 0; k < 4; ++k)
+        if (coldSpells ? (temp >= lv[k]) : (temp <= lv[k])) return k;
+    return 4;
 }
 
 // The event category over n days (see event_category()). levels_of_day(i, lv)
@@ -134,7 +137,9 @@ static EventCategory event_category_from(const double* temp, int n, int duration
         double t = temp[i];
         if (is_na(t) || !levels_of_day(i, lv)) continue;
         for (int k = 0; k < 4; ++k) {
-            if (!is_na(lv[k]) && (coldSpells ? (t <= lv[k]) : (t >= lv[k]))) ++count[k];
+            // Event percentages include ties, but the counts must stay nested.
+            if (is_na(lv[k]) || (coldSpells ? (t > lv[k]) : (t < lv[k]))) break;
+            ++count[k];
         }
     }
     EventCategory ec;

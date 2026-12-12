@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -55,6 +55,59 @@
       <small>Source: <a href="https://github.com/robwschlegel/heatwave3/blob/HEAD/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.6.5" id="heatwave3-165">heatwave3 1.6.5<a class="anchor" aria-label="anchor" href="#heatwave3-165"></a></h2>
+<div class="section level3">
+<h3 id="daily-and-event-categories-on-joined-gap-days-1-7-0">Daily and event categories on joined gap days<a class="anchor" aria-label="anchor" href="#daily-and-event-categories-on-joined-gap-days-1-7-0"></a></h3>
+<ul><li>A day between two joined heatwaves or cold spells keeps its event flag. Its daily category is zero unless the temperature strictly crosses the threshold. Previously a reversed ordering of the seasonal mean and threshold could assign Category IV to a gap day.</li>
+<li>Event percentages still include ties. A day now has to reach each lower level before it counts towards a higher one. This prevents negative percentages when the levels run in reverse.</li>
+<li>These changes apply to R and Python. Regenerate affected daily files and event tables with stored categories to pick up the correction. Event detection, dates and intensities are unchanged.</li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.6.4" id="heatwave3-164">heatwave3 1.6.4<a class="anchor" aria-label="anchor" href="#heatwave3-164"></a></h2>
+<div class="section level3">
+<h3 id="heatwaves-and-cold-spells-share-their-daily-file-1-6-4">Heatwaves and cold-spells share their daily file<a class="anchor" aria-label="anchor" href="#heatwaves-and-cold-spells-share-their-daily-file-1-6-4"></a></h3>
+<ul><li>
+<strong><code><a href="../reference/detect3.html">detect3()</a></code> and <code><a href="../reference/detect_event3.html">detect_event3()</a></code> accept several <code>pctile</code> for one <code>name</code></strong>, e.g. <code>detect3(file, name = "sst", pctile = c(90, 10), coldSpells = c(FALSE, TRUE), daily = "also", ...)</code>. The percentiles share one climatology file and one per-day file. In the per-day file, temperature, seasonal climatology and intensity are computed and stored once, and the other variables once for each percentile (<code>category_p90</code>, <code>category_p10</code>, <code>event_p90</code>, etc.). Each percentile keeps its own event table (<code>sst_p90_events.nc</code>, <code>sst_p10_events.nc</code>). The results are identical to those of separate runs. Several <code>name</code>s still write separate files.</li>
+<li>
+<strong><code>intensity</code> in per-day files is stored as packed 32-bit integers</strong>, like the event metrics since 1.6.0. Files are 20% (<code>slim = TRUE</code>: 40%) smaller, and heatwave3 reads the exact rounded value, where it was stored in single precision before. Other tools decode the <code>scale_factor</code>.</li>
+<li>
+<code><a href="../reference/detect3.html">detect3()</a></code> no longer reads back the climatology it has just written.</li>
+</ul><p>For heatwaves and cold-spells with <code>daily = "also"</code> on 26,596 pixels x 30 years of daily data, all files together take 1.5 GB instead of 3.4 GB (0.6 instead of 1.7 GB with <code>slim = TRUE</code>), and <code><a href="../reference/detect3.html">detect3()</a></code> takes 14.5 s instead of 22 s (11.3 instead of 14.5 s), compared with 1.6.3.</p>
+</div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.6.3" id="heatwave3-163">heatwave3 1.6.3<a class="anchor" aria-label="anchor" href="#heatwave3-163"></a></h2>
+<div class="section level3">
+<h3 id="several-analyses-from-one-read-of-the-data-1-6-3">Several analyses from one read of the data<a class="anchor" aria-label="anchor" href="#several-analyses-from-one-read-of-the-data-1-6-3"></a></h3>
+<ul><li>
+<strong>One climatology file can hold several percentiles.</strong> <code><a href="../reference/ts2clm3.html">ts2clm3()</a></code> with one <code>name</code> and several <code>pctile</code>, e.g. <code>ts2clm3(file, name = "sst", pctile = c(90, 10), ...)</code>, writes one <code>&lt;name&gt;_clim.nc</code> with a single <code>seas</code> and a threshold for each percentile (<code>thresh_p90</code>, <code>thresh_p10</code>). For two percentiles it is about 25% smaller than two files. Give one <code>name</code> for each percentile to write separate files, as in 1.6.2. Files with one percentile are unchanged.</li>
+<li>
+<strong><code><a href="../reference/detect_event3.html">detect_event3()</a></code>, <code><a href="../reference/detect_blob3.html">detect_blob3()</a></code> and <code><a href="../reference/event_line3.html">event_line3()</a></code> have a <code>pctile</code> argument</strong>, which chooses the threshold from a file that holds several. They stop and list the percentiles available if it is not given.</li>
+<li>
+<strong><code><a href="../reference/detect_event3.html">detect_event3()</a></code> runs several analyses from one read of the data.</strong> <code>name</code>, <code>clim_file</code>, <code>pctile</code> and <code>coldSpells</code> may be vectors (lists in Python), e.g. <code>name = c("mhw", "mcs"), clim_file = "sst_clim.nc", pctile = c(90, 10), coldSpells = c(FALSE, TRUE)</code>. The results are identical to those of separate calls.</li>
+<li>
+<strong><code><a href="../reference/detect3.html">detect3()</a></code> also takes several <code>name</code>s and <code>pctile</code>s, and now reads the data once</strong> instead of twice (once for the climatology, once for detection), for one analysis too. For heatwaves and cold-spells with categories on 26,596 pixels x 30 years of daily data, <code><a href="../reference/detect3.html">detect3()</a></code> took 9 s, against 12 s for the same analyses in 1.6.2.</li>
+<li>The events file records the percentile of its threshold (<code>pctile</code> attribute), and <code><a href="../reference/category3.html">category3()</a></code> and <code><a href="../reference/category_daily3.html">category_daily3()</a></code> use it to choose the threshold from a climatology that holds several.</li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.6.2" id="heatwave3-162">heatwave3 1.6.2<a class="anchor" aria-label="anchor" href="#heatwave3-162"></a></h2>
+<div class="section level3">
+<h3 id="several-percentiles-in-one-call-1-6-2">Several percentiles in one call<a class="anchor" aria-label="anchor" href="#several-percentiles-in-one-call-1-6-2"></a></h3>
+<ul><li>
+<strong><code><a href="../reference/ts2clm3.html">ts2clm3()</a></code> computes several percentiles at once.</strong> <code>pctile</code> and <code>name</code> may now be vectors (lists in Python) of the same length, e.g. <code>ts2clm3(file, name = c("sst_p90", "sst_p10"), pctile = c(90, 10), ...)</code> for heatwaves and cold-spells. Each percentile is written to its own <code>&lt;name&gt;_clim.nc</code>, identical to that of a separate call. The data are read, and the seasonal climatology computed, only once, so several percentiles take about as long as one.</li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.6.1" id="heatwave3-161">heatwave3 1.6.1<a class="anchor" aria-label="anchor" href="#heatwave3-161"></a></h2>
+<div class="section level3">
+<h3 id="less-memory-faster-reading-1-6-1">Less memory, faster reading<a class="anchor" aria-label="anchor" href="#less-memory-faster-reading-1-6-1"></a></h3>
+<ul><li>
+<strong>Reading the input now takes about half the memory.</strong> Temperatures are read straight into the order the computations need, where two full copies were held before, for one file and for lists or directories of files. The results are unchanged. On 26,596 pixels x 30 years of daily data, peak memory while reading fell from 2.2 to 1.1 times the size of the data, and reading took 1.6 to 3 times less time, depending on how the files are stored.</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.6.0" id="heatwave3-160">heatwave3 1.6.0<a class="anchor" aria-label="anchor" href="#heatwave3-160"></a></h2>
 <div class="section level3">

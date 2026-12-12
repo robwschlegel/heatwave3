@@ -119,8 +119,8 @@ EOT
     INC_CANDIDATES="${INC_CANDIDATES} ${H5_LIBDIR}/../include $(echo "${NETCDF_CPPFLAGS}" | tr ' ' '\n' | sed -n 's/^-I//p')"
     INC_CANDIDATES="${INC_CANDIDATES} /usr/include/hdf5/serial /usr/local/include /opt/homebrew/include /usr/include"
     for inc in ${INC_CANDIDATES}; do
-      if [ -f "${inc}/hdf5.h" ] && \
-         ${CC} -I"${inc}" "${TMPD}/h5test.c" -o "${TMPD}/h5test" "${H5_LIB}" -lz \
+      [ -f "${inc}/hdf5.h" ] || continue
+      if ${CC} -I"${inc}" "${TMPD}/h5test.c" -o "${TMPD}/h5test" "${H5_LIB}" -lz \
            -Wl,-rpath,"${H5_LIBDIR}" > /dev/null 2>&1 && \
          "${TMPD}/h5test" > /dev/null 2>&1; then
         HDF5_CPPFLAGS="-DHW3_HAVE_HDF5 -I${inc}"

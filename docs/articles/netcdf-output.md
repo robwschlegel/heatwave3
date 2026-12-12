@@ -67,18 +67,23 @@ Contains the 366-day climatological cycle for each pixel.
 | `thresh` | (lon, lat, doy) | degC | Threshold climatology (such as the 90th percentile) |
 | `var` | (lon, lat, doy) | degC | Variance climatology (optional, if `var = TRUE`) |
 
+A file computed for several percentiles, e.g. `pctile = c(90, 10)` with
+one `name`, holds one threshold for each instead of `thresh`:
+`thresh_p90` and `thresh_p10`, each with its percentile in a `pctile`
+attribute.
+
 ### Global attributes
 
-| Attribute                 | Example         | Description                   |
-|---------------------------|-----------------|-------------------------------|
-| `Conventions`             | CF-1.8          | CF compliance level           |
-| `created_by`              | heatwave3       | Package identifier            |
-| `source_file`             | /path/to/sst.nc | Input SST file                |
-| `climatologyPeriod_start` | 1982-01-01      | Baseline start                |
-| `climatologyPeriod_end`   | 2011-12-31      | Baseline end                  |
-| `pctile`                  | 90              | Percentile used for threshold |
-| `windowHalfWidth`         | 5               | Sliding window half-width     |
-| `smoothPercentileWidth`   | 31              | Rolling mean smoothing width  |
+| Attribute | Example | Description |
+|----|----|----|
+| `Conventions` | CF-1.8 | CF compliance level |
+| `created_by` | heatwave3 | Package identifier |
+| `source_file` | /path/to/sst.nc | Input SST file |
+| `climatologyPeriod_start` | 1982-01-01 | Baseline start |
+| `climatologyPeriod_end` | 2011-12-31 | Baseline end |
+| `pctile` | 90 | Percentile of the threshold (several values for several thresholds) |
+| `windowHalfWidth` | 5 | Sliding window half-width |
+| `smoothPercentileWidth` | 31 | Rolling mean smoothing width |
 
 ### Reading in R
 
@@ -195,6 +200,20 @@ to actual dates:
 | `minDuration`      | Minimum event duration setting    |
 | `maxGap`           | Maximum gap setting               |
 | `coldSpells`       | 0 or 1                            |
+| `pctile`           | Percentile of the threshold used  |
+
+## Several percentiles
+
+With several percentiles for one `name`,
+e.g. `pctile = c(90, 10), coldSpells = c(FALSE, TRUE)`,
+[`detect_event3()`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md)
+and
+[`detect3()`](https://robwschlegel.github.io/heatwave3/reference/detect3.md)
+write one event file for each (`<name>_p90_events.nc`,
+`<name>_p10_events.nc`) and one shared per-day file. That file holds
+`temp`, `seas` and `intensity` once, and the other variables once for
+each percentile (`category_p90`, `category_p10`, etc.), with its
+percentile and event type in the attributes `pctile` and `coldSpells`.
 
 ## CF compliance notes
 

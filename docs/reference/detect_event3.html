@@ -11,7 +11,7 @@ gridded equivalent of heatwaveR::detect_event()."><meta property="og:image" cont
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -93,7 +93,8 @@ gridded equivalent of <code><a href="https://robwschlegel.github.io/heatwaveR/re
 <span>  n_threads <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  compression <span class="op">=</span> <span class="fl">1L</span>,</span>
 <span>  skip_bad_files <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  quiet <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  quiet <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  pctile <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -111,12 +112,14 @@ containing daily <code>.nc</code>/<code>.nc4</code> files.</p></dd>
 <dd><p>Output base name (a path stem). Events are written to
 <code>paste0(name, "_events.nc")</code>; the per-day products use
 <code>"_events_daily.nc"</code> and <code>"_protoevents.nc"</code>. The directory must
-exist.</p></dd>
+exist. A vector of names, or of <code>pctile</code>, runs several analyses; see
+<em>Several analyses</em>.</p></dd>
 
 
 <dt id="arg-clim-file">clim_file<a class="anchor" aria-label="anchor" href="#arg-clim-file"></a></dt>
 <dd><p>Path to the climatology NetCDF from <code><a href="ts2clm3.html">ts2clm3</a></code>.
-When <code>NULL</code> (the default), <code>paste0(name, "_clim.nc")</code> is used.</p></dd>
+When <code>NULL</code> (the default), <code>paste0(name, "_clim.nc")</code> is used.
+May be a vector, one for each <code>name</code>.</p></dd>
 
 
 <dt id="arg-var-name">var_name<a class="anchor" aria-label="anchor" href="#arg-var-name"></a></dt>
@@ -176,7 +179,8 @@ a vector of files, or a directory of daily <code>.nc</code>/<code>.nc4</code> fi
 
 <dt id="arg-coldspells">coldSpells<a class="anchor" aria-label="anchor" href="#arg-coldspells"></a></dt>
 <dd><p>Logical. Detect cold-spells instead of heatwaves?
-Default <code>FALSE</code>.</p></dd>
+Default <code>FALSE</code>. May be a vector, one for each <code>name</code> or
+<code>pctile</code>.</p></dd>
 
 
 <dt id="arg-category">category<a class="anchor" aria-label="anchor" href="#arg-category"></a></dt>
@@ -252,13 +256,42 @@ from the computation and the post-computation summary (head, tail, and
 summary statistics of each product written)? Warnings, such as skipped
 files, are still shown. Default <code>FALSE</code>.</p></dd>
 
+
+<dt id="arg-pctile">pctile<a class="anchor" aria-label="anchor" href="#arg-pctile"></a></dt>
+<dd><p>Percentile of the threshold to use. Needed only when
+<code>clim_file</code> holds several (see <code><a href="ts2clm3.html">ts2clm3</a></code>); <code>NULL</code>
+(the default) uses the only one. May be a vector: one for each <code>name</code>,
+or several for one <code>name</code> (see <em>Several analyses</em>).</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>Invisibly returns a named character vector of the NetCDF files
-written (a subset of <code>events</code>, <code>daily</code>, <code>protoevents</code>). Use
+written (a subset of <code>events</code>, <code>daily</code>, <code>protoevents</code>), or a
+list of these, one for each <code>name</code>, when there are several. With
+several <code>pctile</code>s for one <code>name</code>, the event tables are named
+<code>events_p90</code>, <code>events_p10</code>, etc. Use
 <code><a href="hw3_export.html">hw3_export</a></code> to read any of them into a <code>data.frame</code> or to
 export to CSV/RDS/Parquet.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="several-analyses">Several analyses<a class="anchor" aria-label="anchor" href="#several-analyses"></a></h2>
+
+
+<p>Heatwaves and cold-spells (or any set of percentiles) can be detected from
+one read of the SST, in two ways. Every other argument applies to all
+analyses, and the results are identical to those of separate calls.</p>
+<p>With one <code>name</code> and several <code>pctile</code>s (and one <code>coldSpells</code>
+for all or one for each), the per-day values that do not depend on the
+percentile are computed and stored only once. The climatology file must hold
+every percentile. Each has its own event table,
+<code>paste0(name, "_p90_events.nc")</code> etc., and all share one per-day file,
+in which <code>temp</code>, <code>seas</code> and <code>intensity</code> appear once and the
+other variables once for each percentile: <code>category_p90</code>,
+<code>category_p10</code>, <code>event_p90</code>, etc.</p>
+<p>With several <code>name</code>s, each has its own files. Give <code>clim_file</code>,
+<code>pctile</code> and <code>coldSpells</code> either one value for all or one for each.
+The climatologies must be on the same grid.</p>
     </div>
 
     <div class="section level2">
@@ -269,21 +302,21 @@ export to CSV/RDS/Parquet.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="ts2clm3.html">ts2clm3</a></span><span class="op">(</span><span class="va">sst_file</span>, name <span class="op">=</span> <span class="va">stem</span>,</span></span>
 <span class="r-in"><span>        climatologyPeriod <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1982-01-01"</span>, <span class="st">"2011-12-31"</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Computing climatology with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 
+<span class="r-out co"><span class="r-pr">#&gt;</span>
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
   4/6 pixels (66%)
   5/6 pixels (83%)
   6/6 pixels (100%)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing climatology to /tmp/demo_clim.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Climatology written to: /tmp/demo_clim.nc</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 2,196   grid: 2 lon x 3 lat</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
@@ -307,16 +340,16 @@ export to CSV/RDS/Parquet.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   seas:   291.1 to 295.6</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   thresh: 292.4 to 297.6</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc", n = 20)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/demo_clim.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu">detect_event3</span><span class="op">(</span><span class="va">sst_file</span>, name <span class="op">=</span> <span class="va">stem</span><span class="op">)</span>                 <span class="co"># demo_events.nc</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Reading climatology from /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading climatology from /tmp/demo_clim.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 
+<span class="r-out co"><span class="r-pr">#&gt;</span>
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -324,11 +357,11 @@ export to CSV/RDS/Parquet.</p>
   5/6 pixels (83%)
   6/6 pixels (100%)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Found 609 events across 6 pixels</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Writing events to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing events to /tmp/demo_events.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Events written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Events written to: /tmp/demo_events.nc</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 609</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
@@ -401,15 +434,15 @@ export to CSV/RDS/Parquet.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   duration (days):     5 to    38</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_max:   1.314 to 4.911</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc", n = 20)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/demo_events.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
 <span class="r-in"><span><span class="fu">detect_event3</span><span class="op">(</span><span class="va">sst_file</span>, name <span class="op">=</span> <span class="va">stem</span>, daily <span class="op">=</span> <span class="st">"also"</span><span class="op">)</span>  <span class="co"># + demo_events_daily.nc</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Reading climatology from /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_clim.nc...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading climatology from /tmp/demo_clim.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 
+<span class="r-out co"><span class="r-pr">#&gt;</span>
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -417,13 +450,13 @@ export to CSV/RDS/Parquet.</p>
   5/6 pixels (83%)
   6/6 pixels (100%)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Found 609 events across 6 pixels</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Writing per-day series to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events_daily.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing events to /tmp/demo_events.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Writing events to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing per-day series to /tmp/demo_events_daily.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Events written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Events written to: /tmp/demo_events.nc</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 609</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
@@ -496,12 +529,12 @@ export to CSV/RDS/Parquet.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   duration (days):     5 to    38</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_max:   1.314 to 4.911</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc", n = 20)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/demo_events.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Daily series written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events_daily.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Daily series written to: /tmp/demo_events_daily.nc</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 85,656   grid: 2 lon x 3 lat</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
@@ -537,8 +570,288 @@ export to CSV/RDS/Parquet.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   event-days: 5191</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   category: 1=4795  2=345  3=3</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events_daily.nc", n = 20)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/demo_events_daily.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/demo_events_daily.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/demo_events_daily.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Heatwaves and cold-spells, reading the SST once</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="ts2clm3.html">ts2clm3</a></span><span class="op">(</span><span class="va">sst_file</span>, name <span class="op">=</span> <span class="va">stem</span>, pctile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">90</span>, <span class="fl">10</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>        climatologyPeriod <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1982-01-01"</span>, <span class="st">"2011-12-31"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Computing climatology with 1 thread(s)...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>
+  1/6 pixels (16%)
+  2/6 pixels (33%)
+  3/6 pixels (50%)
+  4/6 pixels (66%)
+  5/6 pixels (83%)
+  6/6 pixels (100%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing climatology to /tmp/demo_clim.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Climatology written to: /tmp/demo_clim.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 2,196   grid: 2 lon x 3 lat</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      lon     lat doy     seas thresh_p90 thresh_p10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 26.525 -34.125   1 294.4175   295.9932   292.6069</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 26.525 -34.125   2 294.4615   296.0291   292.6500</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 26.525 -34.125   3 294.5055   296.0700   292.6917</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 26.525 -34.125   4 294.5491   296.1114   292.7345</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 26.525 -34.125   5 294.5922   296.1533   292.7736</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tail:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>         lon     lat doy     seas thresh_p90 thresh_p10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2192 26.575 -34.025 362 293.5284   295.1877   291.6923</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2193 26.575 -34.025 363 293.5648   295.2171   291.7211</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2194 26.575 -34.025 364 293.6041   295.2490   291.7575</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2195 26.575 -34.025 365 293.6456   295.2806   291.8012</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2196 26.575 -34.025 366 293.6883   295.3129   291.8445</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Summary:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ocean pixels (valid climatology): 6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   seas:   291.1 to 295.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thresh_p90: 292.4 to 297.6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   thresh_p10: 289.7 to 293.5</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/demo_clim.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
+<span class="r-in"><span><span class="fu">detect_event3</span><span class="op">(</span><span class="va">sst_file</span>, name <span class="op">=</span> <span class="va">stem</span>, pctile <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">90</span>, <span class="fl">10</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>              coldSpells <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">FALSE</span>, <span class="cn">TRUE</span><span class="op">)</span>, daily <span class="op">=</span> <span class="st">"also"</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading climatology from /tmp/demo_clim.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading climatology from /tmp/demo_clim.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Analysis 1 of 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>
+  1/6 pixels (16%)
+  2/6 pixels (33%)
+  3/6 pixels (50%)
+  4/6 pixels (66%)
+  5/6 pixels (83%)
+  6/6 pixels (100%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Found 609 events across 6 pixels</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing events to /tmp/demo_p90_events.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing per-day series to /tmp/demo_events_daily.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Analysis 2 of 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>
+  1/6 pixels (16%)
+  2/6 pixels (33%)
+  3/6 pixels (50%)
+  4/6 pixels (66%)
+  5/6 pixels (83%)
+  6/6 pixels (100%)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Found 627 events across 6 pixels</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing events to /tmp/demo_p10_events.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing per-day series to /tmp/demo_events_daily.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Events written to: /tmp/demo_p90_events.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 609</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      lon     lat pixel_index event_no date_start  date_peak   date_end duration</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 26.525 -34.125           0        1 1982-11-06 1982-11-14 1982-11-24       19</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 26.525 -34.125           0        2 1983-04-19 1983-04-20 1983-04-23        5</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 26.525 -34.125           0        3 1983-05-27 1983-05-30 1983-06-01        6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 26.525 -34.125           0        4 1983-06-24 1983-06-25 1983-06-30        7</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 26.525 -34.125           0        5 1983-07-10 1983-07-12 1983-07-15        6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_mean intensity_max intensity_var intensity_cumulative</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         2.2099        3.1531        0.5616              41.9874</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2         3.4849        3.6150        0.1535              17.4243</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3         1.9696        2.0416        0.0668              11.8179</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4         1.9655        2.4626        0.3339              13.7587</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5         1.5890        1.8050        0.1784               9.5342</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_mean_relThresh intensity_max_relThresh intensity_var_relThresh</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   0.6780                  1.6275                  0.5667</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2                   1.6822                  1.8107                  0.1481</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3                   0.2178                  0.2885                  0.0702</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4                   0.5567                  1.0416                  0.3225</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5                   0.2596                  0.4747                  0.1772</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_cumulative_relThresh intensity_mean_abs intensity_max_abs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                        12.8813           295.2789            296.22</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2                         8.4110           297.9640            298.10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3                         1.3069           295.6150            295.67</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4                         3.8969           294.7100            295.27</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5                         1.5575           294.0717            294.29</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_var_abs intensity_cumulative_abs rate_onset rate_decline</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            0.5886                  5610.30     0.2375       0.1539</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2            0.1573                  1489.82     0.7084       0.3201</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3            0.0677                  1773.69     0.0579       0.0985</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4            0.3945                  2062.97     0.7383       0.2044</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5            0.1824                  1764.43     0.2438       0.1360</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tail:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        lon     lat pixel_index event_no date_start  date_peak   date_end</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 605 26.575 -34.025           5       98 2019-07-07 2019-07-11 2019-07-14</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 606 26.575 -34.025           5       99 2019-08-30 2019-09-02 2019-09-05</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 607 26.575 -34.025           5      100 2019-10-21 2019-10-26 2019-11-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 608 26.575 -34.025           5      101 2020-07-05 2020-07-06 2020-07-09</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 609 26.575 -34.025           5      102 2020-08-24 2020-08-25 2020-08-30</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     duration intensity_mean intensity_max intensity_var intensity_cumulative</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 605        8         1.9123        2.6167        0.3509              15.2983</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 606        7         2.6135        3.2218        0.6238              18.2944</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 607       12         2.7097        4.2806        0.9613              32.5162</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 608        5         1.9184        2.4610        0.4567               9.5918</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 609        7         1.7027        1.8887        0.1673              11.9191</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     intensity_mean_relThresh intensity_max_relThresh intensity_var_relThresh</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 605                   0.5331                  1.2395                  0.3545</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 606                   1.2196                  1.8291                  0.6356</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 607                   1.2481                  2.8252                  0.9574</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 608                   0.5193                  1.0566                  0.4505</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 609                   0.3486                  0.5476                  0.1719</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     intensity_cumulative_relThresh intensity_mean_abs intensity_max_abs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 605                         4.2646           293.7725            294.47</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 606                         8.5369           293.8743            294.48</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 607                        14.9767           294.3308            295.87</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 608                         2.5966           293.8140            294.37</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 609                         2.4402           292.9757            293.17</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     intensity_var_abs intensity_cumulative_abs rate_onset rate_decline</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 605            0.3438                  2350.18     0.3962       0.3769</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 606            0.6214                  2057.12     0.4158       0.6025</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 607            0.9940                  3531.97     0.5238       0.4265</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 608            0.4723                  1469.07     0.6940       0.4588</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 609            0.1695                  2050.83     0.4821       0.1454</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Summary:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   events: 609   pixels with events: 6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   dates:  1982-11-06 to 2020-09-26</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   duration (days):     5 to    38</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_max:   1.314 to 4.911</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/demo_p90_events.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/demo_p90_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Events written to: /tmp/demo_p10_events.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 627</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      lon     lat pixel_index event_no date_start  date_peak   date_end duration</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 26.525 -34.125           0        1 1982-09-20 1982-09-23 1982-09-29       10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 26.525 -34.125           0        2 1982-10-28 1982-10-30 1982-11-01        5</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 26.525 -34.125           0        3 1983-09-03 1983-09-04 1983-09-07        5</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 26.525 -34.125           0        4 1984-06-28 1984-07-01 1984-07-03        6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 26.525 -34.125           0        5 1984-11-07 1984-11-09 1984-11-13        7</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_mean intensity_max intensity_var intensity_cumulative</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1        -1.8437       -2.3530        0.3055             -18.4372</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2        -2.0021       -2.3267        0.3010             -10.0104</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3        -1.7907       -2.0285        0.1660              -8.9534</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4        -1.8132       -1.9893        0.1363             -10.8792</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5        -2.9063       -3.8362        0.7079             -20.3443</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_mean_relThresh intensity_max_relThresh intensity_var_relThresh</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                  -0.3823                 -0.8692                  0.2915</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2                  -0.4205                 -0.7469                  0.3065</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3                  -0.2186                 -0.4693                  0.1768</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4                  -0.2330                 -0.4052                  0.1342</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5                  -1.2051                 -2.1467                  0.7191</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_cumulative_relThresh intensity_mean_abs intensity_max_abs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                        -3.8230           290.1200            289.61</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2                        -2.1023           290.3660            290.03</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3                        -1.0929           290.0880            289.85</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4                        -1.3982           290.8317            290.64</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5                        -8.4357           289.9743            289.00</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_var_abs intensity_cumulative_abs rate_onset rate_decline</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1            0.3053                  2901.20    -0.2302      -0.1485</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2            0.3258                  1451.83    -0.5317      -0.3266</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3            0.1663                  1450.44    -0.4247      -0.1667</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4            0.1729                  1744.99    -0.2150      -0.1068</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5            0.7584                  2029.82    -0.7964      -0.4655</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tail:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        lon     lat pixel_index event_no date_start  date_peak   date_end</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 623 26.575 -34.025           5      104 2019-12-28 2019-12-29 2020-01-02</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 624 26.575 -34.025           5      105 2020-02-28 2020-03-08 2020-03-10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 625 26.575 -34.025           5      106 2020-09-11 2020-09-12 2020-09-16</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 626 26.575 -34.025           5      107 2021-01-15 2021-01-16 2021-01-19</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 627 26.575 -34.025           5      108 2021-01-24 2021-01-27 2021-01-29</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     duration intensity_mean intensity_max intensity_var intensity_cumulative</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 623        6        -2.3287       -2.6641        0.2516             -13.9720</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 624       12        -3.4717       -4.5428        0.5643             -41.6598</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 625        6        -2.6812       -3.1970        0.5731             -16.0870</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 626        5        -2.5559       -3.4278        0.5367             -12.7795</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 627        6        -3.3675       -3.8795        0.4707             -20.2050</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     intensity_mean_relThresh intensity_max_relThresh intensity_var_relThresh</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 623                  -0.4847                 -0.8175                  0.2506</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 624                  -1.4158                 -2.5011                  0.5704</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 625                  -1.1723                 -1.6803                  0.5658</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 626                  -0.4760                 -1.3685                  0.5439</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 627                  -1.1347                 -1.6421                  0.4709</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     intensity_cumulative_relThresh intensity_mean_abs intensity_max_abs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 623                        -2.9080           291.3400            290.94</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 624                       -16.9900           290.9008            289.80</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 625                        -7.0338           288.6250            288.10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 626                        -2.3801           291.7280            290.83</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 627                        -6.8082           291.1500            290.65</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     intensity_var_abs intensity_cumulative_abs rate_onset rate_decline</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 623            0.2877                  1748.04    -0.6050      -0.1600</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 624            0.5750                  3490.81    -0.2105      -0.8745</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 625            0.5826                  1731.75    -0.8687      -0.3902</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 626            0.5472                  1458.64    -1.4190      -0.5403</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 627            0.4696                  1746.90    -0.6844      -0.7698</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Summary:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   events: 627   pixels with events: 6</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   dates:  1982-09-20 to 2021-01-29</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   duration (days):     5 to    28</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   intensity_max:   -6.631 to -1.617</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/demo_p10_events.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/demo_p10_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Daily series written to: /tmp/demo_events_daily.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 85,656   grid: 2 lon x 3 lat</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      lon     lat          t   temp     seas intensity thresh_p90 event_p90</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 26.525 -34.125 1982-01-01 295.58 294.4175    1.1625   295.9932     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 26.525 -34.125 1982-01-02 295.62 294.4615    1.1585   296.0291     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 26.525 -34.125 1982-01-03 295.58 294.5055    1.0745   296.0700     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 26.525 -34.125 1982-01-04 295.78 294.5491    1.2309   296.1114     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 26.525 -34.125 1982-01-05 295.85 294.5922    1.2578   296.1533     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   event_no_p90 category_p90 thresh_p10 event_p10 event_no_p10 category_p10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1           NA           NA   292.6069     FALSE           NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2           NA           NA   292.6500     FALSE           NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3           NA           NA   292.6917     FALSE           NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4           NA           NA   292.7345     FALSE           NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5           NA           NA   292.7736     FALSE           NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Tail:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          lon     lat          t   temp     seas intensity thresh_p90 event_p90</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85652 26.575 -34.025 2021-01-27 290.65 294.5295   -3.8795   296.3604     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85653 26.575 -34.025 2021-01-28 291.12 294.5434   -3.4234   296.3859     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85654 26.575 -34.025 2021-01-29 291.69 294.5551   -2.8651   296.4046     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85655 26.575 -34.025 2021-01-30 293.52 294.5648   -1.0448   296.4204     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85656 26.575 -34.025 2021-01-31 295.21 294.5736    0.6364   296.4334     FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       event_no_p90 category_p90 thresh_p10 event_p10 event_no_p10 category_p10</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85652           NA           NA   292.2921      TRUE          108            1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85653           NA           NA   292.2978      TRUE          108            1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85654           NA           NA   292.2992      TRUE          108            1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85655           NA           NA   292.3010     FALSE           NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85656           NA           NA   292.3027     FALSE           NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Summary:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   dates: 1982-01-01 to 2021-01-31</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   event-days_p90: 5191</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   event-days_p10: 4885</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   category_p90: 1=4795  2=345  3=3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   category_p10: 1=4278  2=559  3=20</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/demo_events_daily.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/demo_events_daily.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

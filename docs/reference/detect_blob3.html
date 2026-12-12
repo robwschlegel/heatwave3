@@ -11,7 +11,7 @@ mask across longitude, latitude, (optionally) depth, and time.'><meta property="
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -79,7 +79,8 @@ mask across longitude, latitude, (optionally) depth, and time.</p>
 <span>  coldSpells <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  return <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"event"</span>, <span class="st">"daily"</span><span class="op">)</span>,</span>
 <span>  skip_bad_files <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  connectivity <span class="op">=</span> <span class="fl">6L</span></span>
+<span>  connectivity <span class="op">=</span> <span class="fl">6L</span>,</span>
+<span>  pctile <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -167,6 +168,12 @@ cube join a blob: <code>6</code> (default, faces only), <code>10</code> (adds
 horizontal diagonals), <code>18</code> (adds edges, including space-time
 diagonals) or <code>26</code> (all neighbours). Depth levels join only
 straight up and down, whatever the setting. See <strong>Connectivity</strong>.</p></dd>
+
+
+<dt id="arg-pctile">pctile<a class="anchor" aria-label="anchor" href="#arg-pctile"></a></dt>
+<dd><p>Percentile of the threshold to use. Needed only when
+<code>clim_file</code> holds several (see <code><a href="ts2clm3.html">ts2clm3</a></code>); <code>NULL</code>
+(the default) uses the only one.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -280,16 +287,16 @@ spatial blob detection).</p></div>
 <span class="r-in"><span><span class="fu"><a href="ts2clm3.html">ts2clm3</a></span><span class="op">(</span><span class="va">sst_file</span>, name <span class="op">=</span> <span class="va">stem</span>,</span></span>
 <span class="r-in"><span>        climatologyPeriod <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1982-01-01"</span>, <span class="st">"2011-12-31"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>        n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Computing climatology with 2 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 
+<span class="r-out co"><span class="r-pr">#&gt;</span>
   6/6 pixels (100%)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd5d3ade6f_clim.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing climatology to /tmp/file13570319bd8fe_clim.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd5d3ade6f_clim.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Climatology written to: /tmp/file13570319bd8fe_clim.nc</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 2,196   grid: 2 lon x 3 lat</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
@@ -313,8 +320,8 @@ spatial blob detection).</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   seas:   291.1 to 295.6</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   thresh: 292.4 to 297.6</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd5d3ade6f_clim.nc", n = 20)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd5d3ade6f_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/file13570319bd8fe_clim.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/file13570319bd8fe_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Step 2: detect spatial blobs (heatwaves)</span></span></span>
@@ -369,16 +376,16 @@ spatial blob detection).</p></div>
 <span class="r-in"><span><span class="fu"><a href="ts2clm3.html">ts2clm3</a></span><span class="op">(</span><span class="va">sst_file</span>, name <span class="op">=</span> <span class="va">stem_cold</span>,</span></span>
 <span class="r-in"><span>        climatologyPeriod <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1982-01-01"</span>, <span class="st">"2011-12-31"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>        pctile <span class="op">=</span> <span class="fl">10</span>, n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Computing climatology with 2 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 
+<span class="r-out co"><span class="r-pr">#&gt;</span>
   6/6 pixels (100%)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd43e1793a_clim.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing climatology to /tmp/file135706ec32523_clim.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd43e1793a_clim.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Climatology written to: /tmp/file135706ec32523_clim.nc</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 2,196   grid: 2 lon x 3 lat</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
@@ -402,8 +409,8 @@ spatial blob detection).</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   seas:   291.1 to 295.6</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   thresh: 289.7 to 293.5</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd43e1793a_clim.nc", n = 20)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd43e1793a_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/file135706ec32523_clim.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/file135706ec32523_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">mcs</span> <span class="op">&lt;-</span> <span class="fu">detect_blob3</span><span class="op">(</span></span></span>
@@ -419,16 +426,16 @@ spatial blob detection).</p></div>
 <span class="r-in"><span><span class="fu"><a href="ts2clm3.html">ts2clm3</a></span><span class="op">(</span><span class="va">glorys_file</span>, name <span class="op">=</span> <span class="va">stem_4d</span>,</span></span>
 <span class="r-in"><span>        climatologyPeriod <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"1993-01-01"</span>, <span class="st">"2019-12-31"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>        depth_range <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">10</span><span class="op">)</span>, n_threads <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/glorys_depth_test.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/glorys_depth_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 2 lat x 5 depth x 11688 time = 20 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Computing climatology with 2 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 
+<span class="r-out co"><span class="r-pr">#&gt;</span>
   20/20 pixels (100%)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd7ddf1a7_clim.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing climatology to /tmp/file135704dbb55a4_clim.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd7ddf1a7_clim.nc</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Climatology written to: /tmp/file135704dbb55a4_clim.nc</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows (long format): 7,320   grid: 2 lon x 2 lat</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Head:</span>
@@ -452,8 +459,8 @@ spatial blob detection).</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   seas:   20.98 to 25.55</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   thresh:    22 to 26.92</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd7ddf1a7_clim.nc", n = 20)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/file179bd7ddf1a7_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Examine with  hw3_export("/tmp/file135704dbb55a4_clim.nc", n = 20)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> or export with hw3_export("/tmp/file135704dbb55a4_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ------------------------------------------------------------------</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">blobs_4d</span> <span class="op">&lt;-</span> <span class="fu">detect_blob3</span><span class="op">(</span></span></span>

@@ -141,7 +141,7 @@ void hw3_init_fork_safety() {
 Rcpp::List hw3_version() {
     return Rcpp::List::create(
         Rcpp::Named("package") = "heatwave3",
-        Rcpp::Named("version") = "1.6.4",
+        Rcpp::Named("version") = "1.6.5",
         Rcpp::Named("cpp_standard") = "C++17"
     );
 }

@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -226,11 +226,21 @@ climatological cycle for each pixel.</p>
 </tr>
 </tbody>
 </table>
+<p>A file computed for several percentiles,
+e.g. <code>pctile = c(90, 10)</code> with one <code>name</code>, holds
+one threshold for each instead of <code>thresh</code>:
+<code>thresh_p90</code> and <code>thresh_p10</code>, each with its
+percentile in a <code>pctile</code> attribute.</p>
 </div>
 <div class="section level3">
 <h3 id="global-attributes">Global attributes<a class="anchor" aria-label="anchor" href="#global-attributes"></a>
 </h3>
-<table class="table">
+<table style="width:99%;" class="table">
+<colgroup>
+<col width="33%">
+<col width="27%">
+<col width="39%">
+</colgroup>
 <thead><tr class="header">
 <th>Attribute</th>
 <th>Example</th>
@@ -265,7 +275,8 @@ climatological cycle for each pixel.</p>
 <tr class="even">
 <td><code>pctile</code></td>
 <td>90</td>
-<td>Percentile used for threshold</td>
+<td>Percentile of the threshold (several values for several
+thresholds)</td>
 </tr>
 <tr class="odd">
 <td><code>windowHalfWidth</code></td>
@@ -535,9 +546,27 @@ first time step of the input SST file. To convert to actual dates:</p>
 <td><code>coldSpells</code></td>
 <td>0 or 1</td>
 </tr>
+<tr class="odd">
+<td><code>pctile</code></td>
+<td>Percentile of the threshold used</td>
+</tr>
 </tbody>
 </table>
 </div>
+</div>
+<div class="section level2">
+<h2 id="several-percentiles">Several percentiles<a class="anchor" aria-label="anchor" href="#several-percentiles"></a>
+</h2>
+<p>With several percentiles for one <code>name</code>,
+e.g. <code>pctile = c(90, 10), coldSpells = c(FALSE, TRUE)</code>,
+<code><a href="../reference/detect_event3.html">detect_event3()</a></code> and <code><a href="../reference/detect3.html">detect3()</a></code> write one event
+file for each (<code>&lt;name&gt;_p90_events.nc</code>,
+<code>&lt;name&gt;_p10_events.nc</code>) and one shared per-day file.
+That file holds <code>temp</code>, <code>seas</code> and
+<code>intensity</code> once, and the other variables once for each
+percentile (<code>category_p90</code>, <code>category_p10</code>, etc.),
+with its percentile and event type in the attributes <code>pctile</code>
+and <code>coldSpells</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="cf-compliance-notes">CF compliance notes<a class="anchor" aria-label="anchor" href="#cf-compliance-notes"></a>

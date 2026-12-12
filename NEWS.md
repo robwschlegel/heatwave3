@@ -1,3 +1,18 @@
+# heatwave3 1.6.5
+
+## Daily and event categories on joined gap days
+
+* A day between two joined heatwaves or cold spells keeps its event flag.
+  Its daily category is zero unless the temperature strictly crosses the
+  threshold. Previously a reversed ordering of the seasonal mean and
+  threshold could assign Category IV to a gap day.
+* Event percentages still include ties. A day now has to reach each lower
+  level before it counts towards a higher one. This prevents negative
+  percentages when the levels run in reverse.
+* These changes apply to R and Python. Regenerate affected daily files and
+  event tables with stored categories to pick up the correction. Event
+  detection, dates and intensities are unchanged.
+
 # heatwave3 1.6.4
 
 ## Heatwaves and cold-spells share their daily file

@@ -1,5 +1,116 @@
 # Changelog
 
+## heatwave3 1.6.5
+
+### Daily and event categories on joined gap days
+
+- A day between two joined heatwaves or cold spells keeps its event
+  flag. Its daily category is zero unless the temperature strictly
+  crosses the threshold. Previously a reversed ordering of the seasonal
+  mean and threshold could assign Category IV to a gap day.
+- Event percentages still include ties. A day now has to reach each
+  lower level before it counts towards a higher one. This prevents
+  negative percentages when the levels run in reverse.
+- These changes apply to R and Python. Regenerate affected daily files
+  and event tables with stored categories to pick up the correction.
+  Event detection, dates and intensities are unchanged.
+
+## heatwave3 1.6.4
+
+### Heatwaves and cold-spells share their daily file
+
+- **[`detect3()`](https://robwschlegel.github.io/heatwave3/reference/detect3.md)
+  and
+  [`detect_event3()`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md)
+  accept several `pctile` for one `name`**,
+  e.g. `detect3(file, name = "sst", pctile = c(90, 10), coldSpells = c(FALSE, TRUE), daily = "also", ...)`.
+  The percentiles share one climatology file and one per-day file. In
+  the per-day file, temperature, seasonal climatology and intensity are
+  computed and stored once, and the other variables once for each
+  percentile (`category_p90`, `category_p10`, `event_p90`, etc.). Each
+  percentile keeps its own event table (`sst_p90_events.nc`,
+  `sst_p10_events.nc`). The results are identical to those of separate
+  runs. Several `name`s still write separate files.
+- **`intensity` in per-day files is stored as packed 32-bit integers**,
+  like the event metrics since 1.6.0. Files are 20% (`slim = TRUE`: 40%)
+  smaller, and heatwave3 reads the exact rounded value, where it was
+  stored in single precision before. Other tools decode the
+  `scale_factor`.
+- [`detect3()`](https://robwschlegel.github.io/heatwave3/reference/detect3.md)
+  no longer reads back the climatology it has just written.
+
+For heatwaves and cold-spells with `daily = "also"` on 26,596 pixels x
+30 years of daily data, all files together take 1.5 GB instead of 3.4 GB
+(0.6 instead of 1.7 GB with `slim = TRUE`), and
+[`detect3()`](https://robwschlegel.github.io/heatwave3/reference/detect3.md)
+takes 14.5 s instead of 22 s (11.3 instead of 14.5 s), compared with
+1.6.3.
+
+## heatwave3 1.6.3
+
+### Several analyses from one read of the data
+
+- **One climatology file can hold several percentiles.**
+  [`ts2clm3()`](https://robwschlegel.github.io/heatwave3/reference/ts2clm3.md)
+  with one `name` and several `pctile`, e.g.
+  `ts2clm3(file, name = "sst", pctile = c(90, 10), ...)`, writes one
+  `<name>_clim.nc` with a single `seas` and a threshold for each
+  percentile (`thresh_p90`, `thresh_p10`). For two percentiles it is
+  about 25% smaller than two files. Give one `name` for each percentile
+  to write separate files, as in 1.6.2. Files with one percentile are
+  unchanged.
+- **[`detect_event3()`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md),
+  [`detect_blob3()`](https://robwschlegel.github.io/heatwave3/reference/detect_blob3.md)
+  and
+  [`event_line3()`](https://robwschlegel.github.io/heatwave3/reference/event_line3.md)
+  have a `pctile` argument**, which chooses the threshold from a file
+  that holds several. They stop and list the percentiles available if it
+  is not given.
+- **[`detect_event3()`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md)
+  runs several analyses from one read of the data.** `name`,
+  `clim_file`, `pctile` and `coldSpells` may be vectors (lists in
+  Python), e.g.
+  `name = c("mhw", "mcs"), clim_file = "sst_clim.nc", pctile = c(90, 10), coldSpells = c(FALSE, TRUE)`.
+  The results are identical to those of separate calls.
+- **[`detect3()`](https://robwschlegel.github.io/heatwave3/reference/detect3.md)
+  also takes several `name`s and `pctile`s, and now reads the data
+  once** instead of twice (once for the climatology, once for
+  detection), for one analysis too. For heatwaves and cold-spells with
+  categories on 26,596 pixels x 30 years of daily data,
+  [`detect3()`](https://robwschlegel.github.io/heatwave3/reference/detect3.md)
+  took 9 s, against 12 s for the same analyses in 1.6.2.
+- The events file records the percentile of its threshold (`pctile`
+  attribute), and
+  [`category3()`](https://robwschlegel.github.io/heatwave3/reference/category3.md)
+  and
+  [`category_daily3()`](https://robwschlegel.github.io/heatwave3/reference/category_daily3.md)
+  use it to choose the threshold from a climatology that holds several.
+
+## heatwave3 1.6.2
+
+### Several percentiles in one call
+
+- **[`ts2clm3()`](https://robwschlegel.github.io/heatwave3/reference/ts2clm3.md)
+  computes several percentiles at once.** `pctile` and `name` may now be
+  vectors (lists in Python) of the same length, e.g.
+  `ts2clm3(file, name = c("sst_p90", "sst_p10"), pctile = c(90, 10), ...)`
+  for heatwaves and cold-spells. Each percentile is written to its own
+  `<name>_clim.nc`, identical to that of a separate call. The data are
+  read, and the seasonal climatology computed, only once, so several
+  percentiles take about as long as one.
+
+## heatwave3 1.6.1
+
+### Less memory, faster reading
+
+- **Reading the input now takes about half the memory.** Temperatures
+  are read straight into the order the computations need, where two full
+  copies were held before, for one file and for lists or directories of
+  files. The results are unchanged. On 26,596 pixels x 30 years of daily
+  data, peak memory while reading fell from 2.2 to 1.1 times the size of
+  the data, and reading took 1.6 to 3 times less time, depending on how
+  the files are stored.
+
 ## heatwave3 1.6.0
 
 ### Smaller climatology and event files

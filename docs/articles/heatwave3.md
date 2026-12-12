@@ -77,15 +77,21 @@ pixels off the Agulhas coast, 1982–2021, 40 years of daily SST).
 `        name ``=`` ``stem``,`\
 `        climatologyPeriod ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``"1982-01-01"``, ``"2011-12-31"``)``,`\
 `        n_threads ``=`` ``2``)`\
-`#> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...`\
+`#> Reading SST data from heatwave3/extdata/sst_test.nc...`\
 `#> Grid: 2 lon x 3 lat x 14276 time = 6 pixels`\
 `#> Computing climatology with 2 thread(s)...`\
 `#>   6/6 pixels (100%)`\
-`#> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc...`\
+`#> Writing climatology to /tmp/demo_clim.nc...`\
+`#> Done.`\
+`#> Grid: 2 lon x 3 lat x 14276 time = 6 pixels`\
+`#> Detecting events with 2 thread(s)...`\
+`#>   6/6 pixels (100%)`\
+`#> Found 609 events across 6 pixels`\
+`#> Writing events to /tmp/demo_events.nc...`\
 `#> Done.`\
 `#> `\
 `#> ------------------------------------------------------------------`\
-`#> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc`\
+`#> Climatology written to: /tmp/demo_clim.nc`\
 `#> Rows (long format): 2,196   grid: 2 lon x 3 lat`\
 `#> `\
 `#> Head:`\
@@ -109,20 +115,12 @@ pixels off the Agulhas coast, 1982–2021, 40 years of daily SST).
 `#>   seas:   291.1 to 295.6`\
 `#>   thresh: 292.4 to 297.6`\
 `#> `\
-`#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc", n = 20)`\
-`#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)`\
+`#> Examine with  hw3_export("/tmp/demo_clim.nc", n = 20)`\
+`#> or export with hw3_export("/tmp/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)`\
 `#> ------------------------------------------------------------------`\
-`#> Reading climatology from /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_clim.nc...`\
-`#> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...`\
-`#> Grid: 2 lon x 3 lat x 14276 time = 6 pixels`\
-`#> Detecting events with 2 thread(s)...`\
-`#>   6/6 pixels (100%)`\
-`#> Found 609 events across 6 pixels`\
-`#> Writing events to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_events.nc...`\
-`#> Done.`\
 `#> `\
 `#> ------------------------------------------------------------------`\
-`#> Events written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_events.nc`\
+`#> Events written to: /tmp/demo_events.nc`\
 `#> Rows (long format): 609`\
 `#> `\
 `#> Head:`\
@@ -195,8 +193,8 @@ pixels off the Agulhas coast, 1982–2021, 40 years of daily SST).
 `#>   duration (days):     5 to    38`\
 `#>   intensity_max:   1.314 to 4.911`\
 `#> `\
-`#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_events.nc", n = 20)`\
-`#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//RtmpyR9mXI/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)`\
+`#> Examine with  hw3_export("/tmp/demo_events.nc", n = 20)`\
+`#> or export with hw3_export("/tmp/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)`\
 `#> ------------------------------------------------------------------`\
 \
 `# The two products follow the naming convention <name>_clim.nc / <name>_events.nc`\

@@ -45,7 +45,9 @@ ts2clm3(
 
   Output base name (a path stem). The climatology is written to
   `paste0(name, "_clim.nc")`, so `name = "results/cape_coast"` produces
-  `results/cape_coast_clim.nc`. The directory must exist.
+  `results/cape_coast_clim.nc`. The directory must exist. For several
+  percentiles (see `pctile`), one name puts them all in one file, and a
+  vector with one name per percentile gives each its own file.
 
 - climatologyPeriod:
 
@@ -104,7 +106,14 @@ ts2clm3(
 
 - pctile:
 
-  Percentile for the threshold climatology. Default `90`.
+  Percentile for the threshold climatology. Default `90`. May be a
+  vector, e.g. `c(90, 10)` for heatwaves and cold-spells: the data are
+  then read, and the seasonal climatology computed, only once, so
+  several percentiles take about as long as one. With one `name`, the
+  file holds one `seas` and a threshold for each percentile
+  (`thresh_p90`, `thresh_p10`), and
+  [`detect_event3`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md)
+  needs its `pctile` argument to choose one.
 
 - smoothPercentile:
 
@@ -161,7 +170,7 @@ ts2clm3(
 ## Value
 
 Invisibly returns the path to the climatology NetCDF
-(`paste0(name, "_clim.nc")`). Use
+(`paste0(name, "_clim.nc")`), or the paths when `name` is a vector. Use
 [`hw3_export`](https://robwschlegel.github.io/heatwave3/reference/hw3_export.md)
 to read it into a `data.frame` or export it to CSV/RDS/Parquet.
 
@@ -174,23 +183,23 @@ sst_file <- system.file("extdata/sst_test.nc", package = "heatwave3")
 ts2clm3(file_in = sst_file,
         name = file.path(tempdir(), "cape_coast"),
         climatologyPeriod = c("1982-01-01", "2011-12-31"))
-#> Reading SST data from /Users/rschlegel/Library/R/arm64/4.6/library/heatwave3/extdata/sst_test.nc...
+#> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Computing climatology with 1 thread(s)...
-#> 
+#>
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
   4/6 pixels (66%)
   5/6 pixels (83%)
   6/6 pixels (100%)
-#> Writing climatology to /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/cape_coast_clim.nc...
+#> Writing climatology to /tmp/cape_coast_clim.nc...
 #> Done.
-#> 
+#>
 #> ------------------------------------------------------------------
-#> Climatology written to: /var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/cape_coast_clim.nc
+#> Climatology written to: /tmp/cape_coast_clim.nc
 #> Rows (long format): 2,196   grid: 2 lon x 3 lat
-#> 
+#>
 #> Head:
 #>      lon     lat doy     seas   thresh
 #> 1 26.525 -34.125   1 294.4175 295.9932
@@ -198,7 +207,7 @@ ts2clm3(file_in = sst_file,
 #> 3 26.525 -34.125   3 294.5055 296.0700
 #> 4 26.525 -34.125   4 294.5491 296.1114
 #> 5 26.525 -34.125   5 294.5922 296.1533
-#> 
+#>
 #> Tail:
 #>         lon     lat doy     seas   thresh
 #> 2192 26.575 -34.025 362 293.5284 295.1877
@@ -206,14 +215,62 @@ ts2clm3(file_in = sst_file,
 #> 2194 26.575 -34.025 364 293.6041 295.2490
 #> 2195 26.575 -34.025 365 293.6456 295.2806
 #> 2196 26.575 -34.025 366 293.6883 295.3129
-#> 
+#>
 #> Summary:
 #>   ocean pixels (valid climatology): 6
 #>   seas:   291.1 to 295.6
 #>   thresh: 292.4 to 297.6
-#> 
-#> Examine with  hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/cape_coast_clim.nc", n = 20)
-#> or export with hw3_export("/var/folders/jx/sw_3n8_5377b_j53v6drzg0c0000gp/T//Rtmpec0nPQ/cape_coast_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
+#>
+#> Examine with  hw3_export("/tmp/cape_coast_clim.nc", n = 20)
+#> or export with hw3_export("/tmp/cape_coast_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
+#> ------------------------------------------------------------------
+
+# Heatwave and cold-spell thresholds in one climatology file
+ts2clm3(file_in = sst_file,
+        name = file.path(tempdir(), "cape_coast_both"),
+        climatologyPeriod = c("1982-01-01", "2011-12-31"),
+        pctile = c(90, 10))
+#> Reading SST data from heatwave3/extdata/sst_test.nc...
+#> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
+#> Computing climatology with 1 thread(s)...
+#>
+  1/6 pixels (16%)
+  2/6 pixels (33%)
+  3/6 pixels (50%)
+  4/6 pixels (66%)
+  5/6 pixels (83%)
+  6/6 pixels (100%)
+#> Writing climatology to /tmp/cape_coast_both_clim.nc...
+#> Done.
+#>
+#> ------------------------------------------------------------------
+#> Climatology written to: /tmp/cape_coast_both_clim.nc
+#> Rows (long format): 2,196   grid: 2 lon x 3 lat
+#>
+#> Head:
+#>      lon     lat doy     seas thresh_p90 thresh_p10
+#> 1 26.525 -34.125   1 294.4175   295.9932   292.6069
+#> 2 26.525 -34.125   2 294.4615   296.0291   292.6500
+#> 3 26.525 -34.125   3 294.5055   296.0700   292.6917
+#> 4 26.525 -34.125   4 294.5491   296.1114   292.7345
+#> 5 26.525 -34.125   5 294.5922   296.1533   292.7736
+#>
+#> Tail:
+#>         lon     lat doy     seas thresh_p90 thresh_p10
+#> 2192 26.575 -34.025 362 293.5284   295.1877   291.6923
+#> 2193 26.575 -34.025 363 293.5648   295.2171   291.7211
+#> 2194 26.575 -34.025 364 293.6041   295.2490   291.7575
+#> 2195 26.575 -34.025 365 293.6456   295.2806   291.8012
+#> 2196 26.575 -34.025 366 293.6883   295.3129   291.8445
+#>
+#> Summary:
+#>   ocean pixels (valid climatology): 6
+#>   seas:   291.1 to 295.6
+#>   thresh_p90: 292.4 to 297.6
+#>   thresh_p10: 289.7 to 293.5
+#>
+#> Examine with  hw3_export("/tmp/cape_coast_both_clim.nc", n = 20)
+#> or export with hw3_export("/tmp/cape_coast_both_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
 # }
 ```

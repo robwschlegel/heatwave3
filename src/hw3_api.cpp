@@ -549,8 +549,6 @@ static DailyCatResult daily_cat_core(const GridData& gd, const ClimData& cd,
         const double* temp = gd.sst.data() + static_cast<size_t>(px) * gd.ntime;
         const double* seas = cd.seas.data() + static_cast<size_t>(px) * 366;
         const double* thr  = cd.thresh.data() + static_cast<size_t>(px) * 366;
-        CategoryLevels levels;
-        category_levels(seas, thr, 4, levels);
 
         for (int t = 0; t < gd.ntime; ++t, ++r) {
             int jd = gd.time_days[t];
@@ -581,12 +579,12 @@ static DailyCatResult daily_cat_core(const GridData& gd, const ClimData& cd,
             res.event[r]    = (eno != 0);
             res.event_no[r] = (eno != 0) ? eno : NA_INT;
 
-            // Category on event days, as heatwaveR::category(climatology =
-            // TRUE); for cold-spells, every event day whose threshold is below
+            // Category on event days, by the daily product's rule; for
+            // cold-spells, every event day whose threshold is below
             // ice_thresh is ice (5), as heatwaveR's MCSice.
             int cat = NA_INT;
             if (eno != 0) {
-                int c = daily_category(tv, doy + 1, levels, coldSpells);
+                int c = daily_category(tv, s, th, coldSpells);
                 if (c > 0) cat = c;
                 if (coldSpells && th_ok && th < ice_thresh) cat = 5;
             }

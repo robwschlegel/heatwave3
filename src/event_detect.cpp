@@ -113,16 +113,6 @@ static void day_levels(double s, double th, int digits, double* lv) {
     for (int k = 1; k < 4; ++k) lv[k] = round_to(lv[k - 1] + diff, digits);
 }
 
-// The daily category of one day from its four levels (see daily_category())
-static int day_category(double temp, const double* lv, bool coldSpells) {
-    if (is_na(temp)) return 0;
-    for (int k = 0; k < 4; ++k)
-        if (is_na(lv[k])) return 0;
-    for (int k = 3; k >= 0; --k)
-        if (coldSpells ? (temp < lv[k]) : (temp > lv[k])) return k + 1;
-    return 0;
-}
-
 // The event category over n days (see event_category()). levels_of_day(i, lv)
 // writes day i's four levels to lv and returns false when the day has none.
 template <typename LevelsOfDay>
@@ -169,10 +159,19 @@ static bool doy_levels(const CategoryLevels& L, int d, double* lv) {
     return true;
 }
 
-int daily_category(double temp, int doy, const CategoryLevels& L, bool coldSpells) {
-    double lv[4];
-    if (is_na(temp) || !doy_levels(L, doy - 1, lv)) return 0;
-    return day_category(temp, lv, coldSpells);
+// AfrOCE local patch: the daily rule of heatwave3 1.3.1. The interval is
+// |thresh - seas|, so a threshold on the wrong side of the seasonal mean
+// cannot turn every crossing into Category IV.
+int daily_category(double temp, double seas, double thresh, bool coldSpells) {
+    if (is_na(temp) || is_na(seas) || is_na(thresh)) return 0;
+    const double diff = std::abs(thresh - seas);
+    if (diff <= 0.0) return 0;
+    if (coldSpells ? (temp >= thresh) : (temp <= thresh)) return 0;
+    const double ix = coldSpells ? seas - temp : temp - seas;
+    if (ix >= 4.0 * diff) return 4;
+    if (ix >= 3.0 * diff) return 3;
+    if (ix >= 2.0 * diff) return 2;
+    return 1;
 }
 
 EventCategory event_category(const double* temp, const int* doy, int n, int duration,
@@ -318,10 +317,9 @@ static PixelEvents detect_dense_events(
                     if (roundRes > 0) intens = round_to(intens, roundRes);
                 }
                 // Hobday (2018) categories describe events: only event days
-                // are categorised, by heatwaveR's rule (category_daily3() too).
-                double lv[4];
-                if (ev && daily->category && levels_of_day(di, lv))
-                    cat = static_cast<signed char>(day_category(tv, lv, coldSpells));
+                // are categorised (category_daily3() uses the same rule).
+                if (ev && daily->category)
+                    cat = static_cast<signed char>(daily_category(tv, s, th, coldSpells));
             }
             if (daily->seas) daily->seas[t] = static_cast<float>(s);
             if (daily->thresh) daily->thresh[t] = static_cast<float>(th);

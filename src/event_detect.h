@@ -40,11 +40,10 @@ struct CategoryLevels {
 void category_levels(const double* seas, const double* thresh, int digits,
                      CategoryLevels& out);
 
-// Daily category, as heatwaveR::category(climatology = TRUE): 1-4 when temp
-// is strictly beyond the threshold .. 4x level (below it for cold-spells),
-// 0 otherwise, when temp is missing or when any level is missing. doy is
-// 1-366.
-int daily_category(double temp, int doy, const CategoryLevels& L, bool coldSpells);
+// Daily category, as heatwave3 1.3.1: 1-4 by the anomaly from seas in
+// multiples of |thresh - seas| when temp is strictly beyond thresh (below it
+// for cold-spells), 0 otherwise or when any input is missing.
+int daily_category(double temp, double seas, double thresh, bool coldSpells);
 
 // Event category, as heatwaveR::category(): over the event's n days, count
 // the days at or beyond each level (missing temperatures do not count); p_*

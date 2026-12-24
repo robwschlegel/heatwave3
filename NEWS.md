@@ -1,3 +1,13 @@
+# heatwave3 1.5.0.1
+
+Local AfrOCE patch of 1.5.0 (8aff3e5f).
+
+* Daily categories use the 1.3.1 rule again, namely the anomaly from the
+  seasonal mean in multiples of `|thresh - seas|`. Where the threshold lies on
+  the wrong side of the seasonal mean, 1.5.0 labelled most crossings, and some
+  joined gap days, as Category IV. Event detection, event dates, intensities and
+  the categories in the event table are unchanged.
+
 # heatwave3 1.5.0
 
 Zarr input and output (Python) and regional event detection from a larger climatology.

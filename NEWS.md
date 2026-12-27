@@ -1,3 +1,28 @@
+# heatwave3 1.6.5.9000
+
+## Categories where the threshold is on the wrong side of the climatology
+
+* **A day whose `thresh` is on the wrong side of `seas`, or equal to it, has no
+  category** (#32). Since 1.4.0 almost all such days were category IV. They now
+  count as gap days in the event percentages, and an event with only such days
+  has category `NA`.
+* **A day exactly on the 2x, 3x or 4x limit has the higher category in the daily
+  output too**, as in the event percentages. A day exactly on the threshold no
+  longer counts as moderate in the percentages.
+* **`category3()` reads from the event file whether its events are heatwaves or
+  cold-spells**, instead of guessing it from the sign of the intensities, which
+  could give wrong categories throughout a file. The new `coldSpells` argument
+  is needed only for files that do not record it. `category_daily3()` reads it
+  too: its `coldSpells` argument, `FALSE` before, no longer has to be set.
+* `detect_event3()`, `detect3()`, `detect_event_array3()` and `category_daily3()`
+  have a `roundVal` argument, the decimals of the category limits (default 4, as
+  before).
+* These changes apply to R and Python. Regenerate affected daily files and event
+  tables with stored categories. Event detection, dates and intensities are
+  unchanged. The article [How event categories are
+  defined](https://robwschlegel.github.io/heatwave3/articles/category-rules.html)
+  gives the reasons and the differences from earlier versions and heatwaveR.
+
 # heatwave3 1.6.5
 
 ## Daily and event categories on joined gap days

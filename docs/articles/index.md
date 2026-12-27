@@ -4,6 +4,8 @@
 
 - [Getting started with
   heatwave3](https://robwschlegel.github.io/heatwave3/articles/heatwave3.md):
+- [How event categories are
+  defined](https://robwschlegel.github.io/heatwave3/articles/category-rules.md):
 - [NetCDF output
   internals](https://robwschlegel.github.io/heatwave3/articles/netcdf-output.md):
 - [Parallel performance: in-process threads vs R-side

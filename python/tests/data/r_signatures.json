@@ -28,7 +28,8 @@
     "roundVal": "4L",
     "S": "NULL",
     "sst_file": "NULL",
-    "var_name": "NULL"
+    "var_name": "NULL",
+    "coldSpells": "NULL"
   },
   "setHW3threads": {
     "threads": "0L"
@@ -117,7 +118,8 @@
     "compression": "1L",
     "skip_bad_files": "FALSE",
     "quiet": "FALSE",
-    "pctile": "NULL"
+    "pctile": "NULL",
+    "roundVal": "4L"
   },
   "block_average3": {
     "event_file": "<required>"
@@ -129,10 +131,11 @@
     "event_file": "<required>",
     "time_range": "<required>",
     "var_name": "NULL",
-    "coldSpells": "FALSE",
+    "coldSpells": "NULL",
     "ice_thresh": "-1.7",
     "roundRes": "2L",
-    "skip_bad_files": "FALSE"
+    "skip_bad_files": "FALSE",
+    "roundVal": "4L"
   },
   "exceedance3": {
     "file_in": "<required>",
@@ -186,7 +189,8 @@
     "n_threads": "NULL",
     "compression": "1L",
     "skip_bad_files": "FALSE",
-    "quiet": "FALSE"
+    "quiet": "FALSE",
+    "roundVal": "4L"
   },
   "detect_event_array3": {
     "temp": "<required>",
@@ -198,7 +202,8 @@
     "coldSpells": "FALSE",
     "roundRes": "4",
     "outputs": "c(\"event\", \"intensity\", \"category\")",
-    "n_threads": "NULL"
+    "n_threads": "NULL",
+    "roundVal": "4"
   },
   "detect_blob3": {
     "sst_file": "<required>",

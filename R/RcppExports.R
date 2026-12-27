@@ -69,12 +69,12 @@ hw3_read_subset <- function(file, lon_range = NULL, lat_range = NULL, t_jd_range
     .Call(`_heatwave3_hw3_read_subset`, file, lon_range, lat_range, t_jd_range, depth_range, vars, max_rows)
 }
 
-hw3_category_daily <- function(sst_file, clim_file, event_file, t_jd_range, var_name = "", coldSpells = FALSE, ice_thresh = -1.7, roundRes = 2L) {
-    .Call(`_heatwave3_hw3_category_daily`, sst_file, clim_file, event_file, t_jd_range, var_name, coldSpells, ice_thresh, roundRes)
+hw3_category_daily <- function(sst_file, clim_file, event_file, t_jd_range, var_name = "", coldSpells = -1L, ice_thresh = -1.7, roundRes = 2L, roundVal = 4L) {
+    .Call(`_heatwave3_hw3_category_daily`, sst_file, clim_file, event_file, t_jd_range, var_name, coldSpells, ice_thresh, roundRes, roundVal)
 }
 
-hw3_category_daily_multi <- function(files, clim_file, event_file, t_jd_range, var_name = "", coldSpells = FALSE, ice_thresh = -1.7, roundRes = 2L, skip_bad_files = FALSE) {
-    .Call(`_heatwave3_hw3_category_daily_multi`, files, clim_file, event_file, t_jd_range, var_name, coldSpells, ice_thresh, roundRes, skip_bad_files)
+hw3_category_daily_multi <- function(files, clim_file, event_file, t_jd_range, var_name = "", coldSpells = -1L, ice_thresh = -1.7, roundRes = 2L, skip_bad_files = FALSE, roundVal = 4L) {
+    .Call(`_heatwave3_hw3_category_daily_multi`, files, clim_file, event_file, t_jd_range, var_name, coldSpells, ice_thresh, roundRes, skip_bad_files, roundVal)
 }
 
 hw3_file_meta <- function(file) {
@@ -85,28 +85,28 @@ hw3_read_daily_nc <- function(daily_file) {
     .Call(`_heatwave3_hw3_read_daily_nc`, daily_file)
 }
 
-hw3_detect_events <- function(file_in, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_file, threshClim2_var_name, daily_file, proto_file, compression, slim, lon_range, lat_range, time_range, pctile) {
-    invisible(.Call(`_heatwave3_hw3_detect_events`, file_in, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_file, threshClim2_var_name, daily_file, proto_file, compression, slim, lon_range, lat_range, time_range, pctile))
+hw3_detect_events <- function(file_in, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_file, threshClim2_var_name, daily_file, proto_file, compression, slim, lon_range, lat_range, time_range, pctile, roundVal = 4L) {
+    invisible(.Call(`_heatwave3_hw3_detect_events`, file_in, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_file, threshClim2_var_name, daily_file, proto_file, compression, slim, lon_range, lat_range, time_range, pctile, roundVal))
 }
 
-hw3_detect_events_multi <- function(files, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_files, threshClim2_var_name, skip_bad_files, daily_file, proto_file, compression, slim, lon_range, lat_range, pctile) {
-    invisible(.Call(`_heatwave3_hw3_detect_events_multi`, files, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_files, threshClim2_var_name, skip_bad_files, daily_file, proto_file, compression, slim, lon_range, lat_range, pctile))
+hw3_detect_events_multi <- function(files, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_files, threshClim2_var_name, skip_bad_files, daily_file, proto_file, compression, slim, lon_range, lat_range, pctile, roundVal = 4L) {
+    invisible(.Call(`_heatwave3_hw3_detect_events_multi`, files, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_files, threshClim2_var_name, skip_bad_files, daily_file, proto_file, compression, slim, lon_range, lat_range, pctile, roundVal))
 }
 
-hw3_detect_all <- function(files, multi, var_name, climatologyPeriod, lon_range, lat_range, time_range, depth, depth_range, maxPadLength, windowHalfWidth, smoothPercentile, smoothPercentileWidth, roundClm, detrend, clim_file, pctile, coldSpells, events_file, daily_file, proto_file, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, roundRes, category, southHemisphere, threshClim2_files, threshClim2_var_name, slim, n_threads, compression, skip_bad_files) {
-    invisible(.Call(`_heatwave3_hw3_detect_all`, files, multi, var_name, climatologyPeriod, lon_range, lat_range, time_range, depth, depth_range, maxPadLength, windowHalfWidth, smoothPercentile, smoothPercentileWidth, roundClm, detrend, clim_file, pctile, coldSpells, events_file, daily_file, proto_file, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, roundRes, category, southHemisphere, threshClim2_files, threshClim2_var_name, slim, n_threads, compression, skip_bad_files))
+hw3_detect_all <- function(files, multi, var_name, climatologyPeriod, lon_range, lat_range, time_range, depth, depth_range, maxPadLength, windowHalfWidth, smoothPercentile, smoothPercentileWidth, roundClm, detrend, clim_file, pctile, coldSpells, events_file, daily_file, proto_file, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, roundRes, category, southHemisphere, threshClim2_files, threshClim2_var_name, slim, n_threads, compression, skip_bad_files, roundVal = 4L) {
+    invisible(.Call(`_heatwave3_hw3_detect_all`, files, multi, var_name, climatologyPeriod, lon_range, lat_range, time_range, depth, depth_range, maxPadLength, windowHalfWidth, smoothPercentile, smoothPercentileWidth, roundClm, detrend, clim_file, pctile, coldSpells, events_file, daily_file, proto_file, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, roundRes, category, southHemisphere, threshClim2_files, threshClim2_var_name, slim, n_threads, compression, skip_bad_files, roundVal))
 }
 
-hw3_detect_events_array <- function(temp, seas, thresh, ntime, minDuration = 5L, joinAcrossGaps = TRUE, maxGap = 2L, coldSpells = FALSE, roundRes = 4L, n_threads = 0L, event = TRUE, event_no = FALSE, intensity = TRUE, category = TRUE) {
-    .Call(`_heatwave3_hw3_detect_events_array`, temp, seas, thresh, ntime, minDuration, joinAcrossGaps, maxGap, coldSpells, roundRes, n_threads, event, event_no, intensity, category)
+hw3_detect_events_array <- function(temp, seas, thresh, ntime, minDuration = 5L, joinAcrossGaps = TRUE, maxGap = 2L, coldSpells = FALSE, roundRes = 4L, n_threads = 0L, event = TRUE, event_no = FALSE, intensity = TRUE, category = TRUE, roundVal = 4L) {
+    .Call(`_heatwave3_hw3_detect_events_array`, temp, seas, thresh, ntime, minDuration, joinAcrossGaps, maxGap, coldSpells, roundRes, n_threads, event, event_no, intensity, category, roundVal)
 }
 
 hw3_read_event_nc <- function(event_file) {
     .Call(`_heatwave3_hw3_read_event_nc`, event_file)
 }
 
-hw3_category <- function(event_file, clim_file, hemisphere = "south", roundVal = 4L, sst_files = NULL, var_name = "", skip_bad_files = FALSE) {
-    .Call(`_heatwave3_hw3_category`, event_file, clim_file, hemisphere, roundVal, sst_files, var_name, skip_bad_files)
+hw3_category <- function(event_file, clim_file, hemisphere = "south", roundVal = 4L, sst_files = NULL, var_name = "", skip_bad_files = FALSE, coldSpells = -1L) {
+    .Call(`_heatwave3_hw3_category`, event_file, clim_file, hemisphere, roundVal, sst_files, var_name, skip_bad_files, coldSpells)
 }
 
 hw3_block_average <- function(event_file) {

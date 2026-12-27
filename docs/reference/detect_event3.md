@@ -35,7 +35,8 @@ detect_event3(
   compression = 1L,
   skip_bad_files = FALSE,
   quiet = FALSE,
-  pctile = NULL
+  pctile = NULL,
+  roundVal = 4L
 )
 ```
 
@@ -200,6 +201,12 @@ detect_event3(
   `NULL` (the default) uses the only one. May be a vector: one for each
   `name`, or several for one `name` (see *Several analyses*).
 
+- roundVal:
+
+  Decimal places of the category limits (see
+  [`category3`](https://robwschlegel.github.io/heatwave3/reference/category3.md)).
+  Default `4`.
+
 ## Value
 
 Invisibly returns a named character vector of the NetCDF files written
@@ -240,7 +247,7 @@ ts2clm3(sst_file, name = stem,
 #> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Computing climatology with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -249,11 +256,11 @@ ts2clm3(sst_file, name = stem,
   6/6 pixels (100%)
 #> Writing climatology to /tmp/demo_clim.nc...
 #> Done.
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Climatology written to: /tmp/demo_clim.nc
 #> Rows (long format): 2,196   grid: 2 lon x 3 lat
-#>
+#> 
 #> Head:
 #>      lon     lat doy     seas   thresh
 #> 1 26.525 -34.125   1 294.4175 295.9932
@@ -261,7 +268,7 @@ ts2clm3(sst_file, name = stem,
 #> 3 26.525 -34.125   3 294.5055 296.0700
 #> 4 26.525 -34.125   4 294.5491 296.1114
 #> 5 26.525 -34.125   5 294.5922 296.1533
-#>
+#> 
 #> Tail:
 #>         lon     lat doy     seas   thresh
 #> 2192 26.575 -34.025 362 293.5284 295.1877
@@ -269,12 +276,12 @@ ts2clm3(sst_file, name = stem,
 #> 2194 26.575 -34.025 364 293.6041 295.2490
 #> 2195 26.575 -34.025 365 293.6456 295.2806
 #> 2196 26.575 -34.025 366 293.6883 295.3129
-#>
+#> 
 #> Summary:
 #>   ocean pixels (valid climatology): 6
 #>   seas:   291.1 to 295.6
 #>   thresh: 292.4 to 297.6
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_clim.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
@@ -284,7 +291,7 @@ detect_event3(sst_file, name = stem)                 # demo_events.nc
 #> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Detecting events with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -294,11 +301,11 @@ detect_event3(sst_file, name = stem)                 # demo_events.nc
 #> Found 609 events across 6 pixels
 #> Writing events to /tmp/demo_events.nc...
 #> Done.
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Events written to: /tmp/demo_events.nc
 #> Rows (long format): 609
-#>
+#> 
 #> Head:
 #>      lon     lat pixel_index event_no date_start  date_peak   date_end duration
 #> 1 26.525 -34.125           0        1 1982-11-06 1982-11-14 1982-11-24       19
@@ -330,7 +337,7 @@ detect_event3(sst_file, name = stem)                 # demo_events.nc
 #> 3            0.0677                  1773.69     0.0579       0.0985
 #> 4            0.3945                  2062.97     0.7383       0.2044
 #> 5            0.1824                  1764.43     0.2438       0.1360
-#>
+#> 
 #> Tail:
 #>        lon     lat pixel_index event_no date_start  date_peak   date_end
 #> 605 26.575 -34.025           5       98 2019-07-07 2019-07-11 2019-07-14
@@ -362,13 +369,13 @@ detect_event3(sst_file, name = stem)                 # demo_events.nc
 #> 607            0.9940                  3531.97     0.5238       0.4265
 #> 608            0.4723                  1469.07     0.6940       0.4588
 #> 609            0.1695                  2050.83     0.4821       0.1454
-#>
+#> 
 #> Summary:
 #>   events: 609   pixels with events: 6
 #>   dates:  1982-11-06 to 2020-09-26
 #>   duration (days):     5 to    38
 #>   intensity_max:   1.314 to 4.911
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_events.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
@@ -377,7 +384,7 @@ detect_event3(sst_file, name = stem, daily = "also")  # + demo_events_daily.nc
 #> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Detecting events with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -389,11 +396,11 @@ detect_event3(sst_file, name = stem, daily = "also")  # + demo_events_daily.nc
 #> Done.
 #> Writing per-day series to /tmp/demo_events_daily.nc...
 #> Done.
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Events written to: /tmp/demo_events.nc
 #> Rows (long format): 609
-#>
+#> 
 #> Head:
 #>      lon     lat pixel_index event_no date_start  date_peak   date_end duration
 #> 1 26.525 -34.125           0        1 1982-11-06 1982-11-14 1982-11-24       19
@@ -425,7 +432,7 @@ detect_event3(sst_file, name = stem, daily = "also")  # + demo_events_daily.nc
 #> 3            0.0677                  1773.69     0.0579       0.0985
 #> 4            0.3945                  2062.97     0.7383       0.2044
 #> 5            0.1824                  1764.43     0.2438       0.1360
-#>
+#> 
 #> Tail:
 #>        lon     lat pixel_index event_no date_start  date_peak   date_end
 #> 605 26.575 -34.025           5       98 2019-07-07 2019-07-11 2019-07-14
@@ -457,21 +464,21 @@ detect_event3(sst_file, name = stem, daily = "also")  # + demo_events_daily.nc
 #> 607            0.9940                  3531.97     0.5238       0.4265
 #> 608            0.4723                  1469.07     0.6940       0.4588
 #> 609            0.1695                  2050.83     0.4821       0.1454
-#>
+#> 
 #> Summary:
 #>   events: 609   pixels with events: 6
 #>   dates:  1982-11-06 to 2020-09-26
 #>   duration (days):     5 to    38
 #>   intensity_max:   1.314 to 4.911
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_events.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Daily series written to: /tmp/demo_events_daily.nc
 #> Rows (long format): 85,656   grid: 2 lon x 3 lat
-#>
+#> 
 #> Head:
 #>      lon     lat          t   temp     seas   thresh intensity event event_no
 #> 1 26.525 -34.125 1982-01-01 295.58 294.4175 295.9932    1.1625 FALSE       NA
@@ -485,7 +492,7 @@ detect_event3(sst_file, name = stem, daily = "also")  # + demo_events_daily.nc
 #> 3       NA
 #> 4       NA
 #> 5       NA
-#>
+#> 
 #> Tail:
 #>          lon     lat          t   temp     seas   thresh intensity event
 #> 85652 26.575 -34.025 2021-01-27 290.65 294.5295 296.3604   -3.8795 FALSE
@@ -499,12 +506,12 @@ detect_event3(sst_file, name = stem, daily = "also")  # + demo_events_daily.nc
 #> 85654       NA       NA
 #> 85655       NA       NA
 #> 85656       NA       NA
-#>
+#> 
 #> Summary:
 #>   dates: 1982-01-01 to 2021-01-31
 #>   event-days: 5191
 #>   category: 1=4795  2=345  3=3
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_events_daily.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_events_daily.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
@@ -515,7 +522,7 @@ ts2clm3(sst_file, name = stem, pctile = c(90, 10),
 #> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Computing climatology with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -524,11 +531,11 @@ ts2clm3(sst_file, name = stem, pctile = c(90, 10),
   6/6 pixels (100%)
 #> Writing climatology to /tmp/demo_clim.nc...
 #> Done.
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Climatology written to: /tmp/demo_clim.nc
 #> Rows (long format): 2,196   grid: 2 lon x 3 lat
-#>
+#> 
 #> Head:
 #>      lon     lat doy     seas thresh_p90 thresh_p10
 #> 1 26.525 -34.125   1 294.4175   295.9932   292.6069
@@ -536,7 +543,7 @@ ts2clm3(sst_file, name = stem, pctile = c(90, 10),
 #> 3 26.525 -34.125   3 294.5055   296.0700   292.6917
 #> 4 26.525 -34.125   4 294.5491   296.1114   292.7345
 #> 5 26.525 -34.125   5 294.5922   296.1533   292.7736
-#>
+#> 
 #> Tail:
 #>         lon     lat doy     seas thresh_p90 thresh_p10
 #> 2192 26.575 -34.025 362 293.5284   295.1877   291.6923
@@ -544,13 +551,13 @@ ts2clm3(sst_file, name = stem, pctile = c(90, 10),
 #> 2194 26.575 -34.025 364 293.6041   295.2490   291.7575
 #> 2195 26.575 -34.025 365 293.6456   295.2806   291.8012
 #> 2196 26.575 -34.025 366 293.6883   295.3129   291.8445
-#>
+#> 
 #> Summary:
 #>   ocean pixels (valid climatology): 6
 #>   seas:   291.1 to 295.6
 #>   thresh_p90: 292.4 to 297.6
 #>   thresh_p10: 289.7 to 293.5
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_clim.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
@@ -562,7 +569,7 @@ detect_event3(sst_file, name = stem, pctile = c(90, 10),
 #> Analysis 1 of 2
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Detecting events with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -577,7 +584,7 @@ detect_event3(sst_file, name = stem, pctile = c(90, 10),
 #> Analysis 2 of 2
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Detecting events with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -589,11 +596,11 @@ detect_event3(sst_file, name = stem, pctile = c(90, 10),
 #> Done.
 #> Writing per-day series to /tmp/demo_events_daily.nc...
 #> Done.
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Events written to: /tmp/demo_p90_events.nc
 #> Rows (long format): 609
-#>
+#> 
 #> Head:
 #>      lon     lat pixel_index event_no date_start  date_peak   date_end duration
 #> 1 26.525 -34.125           0        1 1982-11-06 1982-11-14 1982-11-24       19
@@ -625,7 +632,7 @@ detect_event3(sst_file, name = stem, pctile = c(90, 10),
 #> 3            0.0677                  1773.69     0.0579       0.0985
 #> 4            0.3945                  2062.97     0.7383       0.2044
 #> 5            0.1824                  1764.43     0.2438       0.1360
-#>
+#> 
 #> Tail:
 #>        lon     lat pixel_index event_no date_start  date_peak   date_end
 #> 605 26.575 -34.025           5       98 2019-07-07 2019-07-11 2019-07-14
@@ -657,21 +664,21 @@ detect_event3(sst_file, name = stem, pctile = c(90, 10),
 #> 607            0.9940                  3531.97     0.5238       0.4265
 #> 608            0.4723                  1469.07     0.6940       0.4588
 #> 609            0.1695                  2050.83     0.4821       0.1454
-#>
+#> 
 #> Summary:
 #>   events: 609   pixels with events: 6
 #>   dates:  1982-11-06 to 2020-09-26
 #>   duration (days):     5 to    38
 #>   intensity_max:   1.314 to 4.911
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_p90_events.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_p90_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Events written to: /tmp/demo_p10_events.nc
 #> Rows (long format): 627
-#>
+#> 
 #> Head:
 #>      lon     lat pixel_index event_no date_start  date_peak   date_end duration
 #> 1 26.525 -34.125           0        1 1982-09-20 1982-09-23 1982-09-29       10
@@ -703,7 +710,7 @@ detect_event3(sst_file, name = stem, pctile = c(90, 10),
 #> 3            0.1663                  1450.44    -0.4247      -0.1667
 #> 4            0.1729                  1744.99    -0.2150      -0.1068
 #> 5            0.7584                  2029.82    -0.7964      -0.4655
-#>
+#> 
 #> Tail:
 #>        lon     lat pixel_index event_no date_start  date_peak   date_end
 #> 623 26.575 -34.025           5      104 2019-12-28 2019-12-29 2020-01-02
@@ -735,21 +742,21 @@ detect_event3(sst_file, name = stem, pctile = c(90, 10),
 #> 625            0.5826                  1731.75    -0.8687      -0.3902
 #> 626            0.5472                  1458.64    -1.4190      -0.5403
 #> 627            0.4696                  1746.90    -0.6844      -0.7698
-#>
+#> 
 #> Summary:
 #>   events: 627   pixels with events: 6
 #>   dates:  1982-09-20 to 2021-01-29
 #>   duration (days):     5 to    28
 #>   intensity_max:   -6.631 to -1.617
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_p10_events.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_p10_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Daily series written to: /tmp/demo_events_daily.nc
 #> Rows (long format): 85,656   grid: 2 lon x 3 lat
-#>
+#> 
 #> Head:
 #>      lon     lat          t   temp     seas intensity thresh_p90 event_p90
 #> 1 26.525 -34.125 1982-01-01 295.58 294.4175    1.1625   295.9932     FALSE
@@ -763,7 +770,7 @@ detect_event3(sst_file, name = stem, pctile = c(90, 10),
 #> 3           NA           NA   292.6917     FALSE           NA           NA
 #> 4           NA           NA   292.7345     FALSE           NA           NA
 #> 5           NA           NA   292.7736     FALSE           NA           NA
-#>
+#> 
 #> Tail:
 #>          lon     lat          t   temp     seas intensity thresh_p90 event_p90
 #> 85652 26.575 -34.025 2021-01-27 290.65 294.5295   -3.8795   296.3604     FALSE
@@ -777,14 +784,14 @@ detect_event3(sst_file, name = stem, pctile = c(90, 10),
 #> 85654           NA           NA   292.2992      TRUE          108            1
 #> 85655           NA           NA   292.3010     FALSE           NA           NA
 #> 85656           NA           NA   292.3027     FALSE           NA           NA
-#>
+#> 
 #> Summary:
 #>   dates: 1982-01-01 to 2021-01-31
 #>   event-days_p90: 5191
 #>   event-days_p10: 4885
 #>   category_p90: 1=4795  2=345  3=3
 #>   category_p10: 1=4278  2=559  3=20
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_events_daily.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_events_daily.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------

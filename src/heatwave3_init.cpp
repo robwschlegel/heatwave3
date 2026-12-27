@@ -141,7 +141,7 @@ void hw3_init_fork_safety() {
 Rcpp::List hw3_version() {
     return Rcpp::List::create(
         Rcpp::Named("package") = "heatwave3",
-        Rcpp::Named("version") = "1.6.5",
+        Rcpp::Named("version") = "1.6.5.9000",
         Rcpp::Named("cpp_standard") = "C++17"
     );
 }
@@ -389,11 +389,12 @@ Rcpp::List hw3_category_daily(std::string sst_file,
                               std::string event_file,
                               std::vector<int> t_jd_range,   // [jd0, jd1]
                               std::string var_name = "",
-                              bool coldSpells = false,
+                              int coldSpells = -1,
                               double ice_thresh = -1.7,
-                              int roundRes = 2) {
+                              int roundRes = 2,
+                              int roundVal = 4) {
     return daily_cat_list(hw3::category_daily(sst_file, clim_file, event_file, t_jd_range,
-                                              var_name, coldSpells, ice_thresh, roundRes));
+                                              var_name, coldSpells, ice_thresh, roundRes, roundVal));
 }
 
 // As above, but reading the SST window from a vector of daily files (one time
@@ -404,13 +405,14 @@ Rcpp::List hw3_category_daily_multi(Rcpp::CharacterVector files,
                                     std::string event_file,
                                     std::vector<int> t_jd_range,
                                     std::string var_name = "",
-                                    bool coldSpells = false,
+                                    int coldSpells = -1,
                                     double ice_thresh = -1.7,
                                     int roundRes = 2,
-                                    bool skip_bad_files = false) {
+                                    bool skip_bad_files = false,
+                                    int roundVal = 4) {
     return daily_cat_list(hw3::category_daily_multi(
         Rcpp::as<std::vector<std::string>>(files), clim_file, event_file, t_jd_range,
-        var_name, coldSpells, ice_thresh, roundRes, skip_bad_files));
+        var_name, coldSpells, ice_thresh, roundRes, skip_bad_files, roundVal));
 }
 
 // [[Rcpp::export]]
@@ -489,12 +491,14 @@ void hw3_detect_events(std::string file_in,
                        Rcpp::Nullable<Rcpp::NumericVector> lon_range,
                        Rcpp::Nullable<Rcpp::NumericVector> lat_range,
                        Rcpp::Nullable<Rcpp::CharacterVector> time_range,
-                       Rcpp::NumericVector pctile) {
+                       Rcpp::NumericVector pctile,
+                       int roundVal = 4) {
     hw3::DetectParams p = detect_params(minDuration, minDuration2, joinAcrossGaps,
                                         maxGap, maxGap2, false, roundRes,
                                         n_threads, category, southHemisphere);
     p.compression = compression;
     p.slim = slim;
+    p.roundVal = roundVal;
     hw3::detect_events(file_in,
                        make_analyses(clim_file, pctile, coldSpells, events_file, daily_file, proto_file),
                        var_name, p, threshClim2_file, threshClim2_var_name,
@@ -527,12 +531,14 @@ void hw3_detect_events_multi(Rcpp::CharacterVector files,
                              bool slim,
                              Rcpp::Nullable<Rcpp::NumericVector> lon_range,
                              Rcpp::Nullable<Rcpp::NumericVector> lat_range,
-                             Rcpp::NumericVector pctile) {
+                             Rcpp::NumericVector pctile,
+                             int roundVal = 4) {
     hw3::DetectParams p = detect_params(minDuration, minDuration2, joinAcrossGaps,
                                         maxGap, maxGap2, false, roundRes,
                                         n_threads, category, southHemisphere);
     p.compression = compression;
     p.slim = slim;
+    p.roundVal = roundVal;
     hw3::detect_events_multi(Rcpp::as<std::vector<std::string>>(files),
                              make_analyses(clim_file, pctile, coldSpells, events_file, daily_file, proto_file),
                              var_name, p, opt_str(threshClim2_files),
@@ -579,7 +585,8 @@ void hw3_detect_all(Rcpp::CharacterVector files,
                     bool slim,
                     int n_threads,
                     int compression,
-                    bool skip_bad_files) {
+                    bool skip_bad_files,
+                    int roundVal = 4) {
     hw3::ClimParams cp = clim_params(maxPadLength, windowHalfWidth, {}, smoothPercentile,
                                      smoothPercentileWidth, false, roundClm, n_threads,
                                      detrend);
@@ -589,6 +596,7 @@ void hw3_detect_all(Rcpp::CharacterVector files,
                                         n_threads, category, southHemisphere);
     p.compression = compression;
     p.slim = slim;
+    p.roundVal = roundVal;
     hw3::detect_all(Rcpp::as<std::vector<std::string>>(files), multi, var_name,
                     Rcpp::as<std::string>(climatologyPeriod[0]),
                     Rcpp::as<std::string>(climatologyPeriod[1]),
@@ -621,7 +629,8 @@ Rcpp::List hw3_detect_events_array(Rcpp::NumericVector temp,
                                    bool event = true,
                                    bool event_no = false,
                                    bool intensity = true,
-                                   bool category = true) {
+                                   bool category = true,
+                                   int roundVal = 4) {
     const R_xlen_t n = temp.size();
     if (seas.size() != n || thresh.size() != n)
         Rcpp::stop("temp, seas and thresh must have the same number of values.");
@@ -638,11 +647,11 @@ Rcpp::List hw3_detect_events_array(Rcpp::NumericVector temp,
     if (intensity) { inten.resize(n);                out.intensity = inten.data(); }
     if (category)  { cat.resize(n);                  out.category = cat.data(); }
 
-    hw3::detect_events_array(temp.begin(), seas.begin(), thresh.begin(), npixels, ntime,
-                             detect_params(minDuration, minDuration, joinAcrossGaps, maxGap,
-                                           maxGap, coldSpells, roundRes, n_threads,
-                                           false, false),
-                             out);
+    hw3::DetectParams p = detect_params(minDuration, minDuration, joinAcrossGaps, maxGap,
+                                        maxGap, coldSpells, roundRes, n_threads,
+                                        false, false);
+    p.roundVal = roundVal;
+    hw3::detect_events_array(temp.begin(), seas.begin(), thresh.begin(), npixels, ntime, p, out);
 
     Rcpp::List result;
     if (event) {
@@ -710,9 +719,10 @@ Rcpp::DataFrame hw3_category(std::string event_file,
                              int roundVal = 4,
                              Rcpp::Nullable<Rcpp::CharacterVector> sst_files = R_NilValue,
                              std::string var_name = "",
-                             bool skip_bad_files = false) {
+                             bool skip_bad_files = false,
+                             int coldSpells = -1) {
     hw3::CategoryResult r = hw3::category(event_file, clim_file, opt_str(sst_files), var_name,
-                                          skip_bad_files, hemisphere, roundVal);
+                                          skip_bad_files, hemisphere, roundVal, coldSpells);
 
     const char* cat_labels[] = {"", "I Moderate", "II Strong", "III Severe", "IV Extreme"};
     const char* season_labels[] = {"", "Summer", "Fall", "Winter", "Spring"};

@@ -4,6 +4,7 @@ per-day product of detect_event3() on the same days and climatology."""
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import heatwave3 as hw3
@@ -270,3 +271,47 @@ def test_joined_gap_does_not_inflate_daily_or_event_severity(tmp_path, cold):
     assert len(events) == len(daily["event"])
     assert (events["p_moderate"] == 91).all()  # 10 of the 11 days
     assert (events[["p_strong", "p_severe", "p_extreme"]] == 0).all().all()
+
+
+@pytest.mark.parametrize("cold", [True, False])
+def test_category_rules_without_an_interval_and_at_the_limits(cold):
+    def category(temp, thresh, **kwargs):
+        temp, thresh = np.asarray(temp, float), np.broadcast_to(np.asarray(thresh, float), len(temp))
+        seas = np.full(len(temp), 20.0)
+        if cold:
+            temp, thresh = 40 - temp, 40 - thresh
+        return hw3.detect_event_array3(temp, seas, thresh, coldSpells=cold,
+                                       outputs="category", **kwargs).tolist()
+
+    assert category([20.2, 21.1, 21.6, 22.1, 20.2], 19.5) == [0] * 5  # reversed
+    assert category([20.2, 21.1, 21.6, 22.1, 20.2], 20) == [0] * 5    # equal
+    assert category([21.5, 22, 22.5, 23, 24], 21) == [1, 2, 2, 3, 4]  # on the limits
+    assert category([20.05] * 5, 20.04, roundVal=1) == [0] * 5
+
+
+def test_category3_uses_the_recorded_direction(tmp_path):
+    netcdf = pytest.importorskip("netCDF4")
+    clim = tmp_path / "x_clim.nc"
+    hw3.ts2clm3(SST, tmp_path / "x", ("1982-01-01", "2011-12-31"), pctile=10, quiet=True)
+    hw3.detect_event3(SST, tmp_path / "inline", clim, coldSpells=True, category=True, quiet=True)
+    out = hw3.detect_event3(SST, tmp_path / "plain", clim, coldSpells=True, quiet=True)["events"]
+
+    def table(cats):
+        return cats.sort_values(["lon", "lat", "event_no"], ignore_index=True)
+
+    inline = table(hw3.category3(tmp_path / "inline_events.nc"))
+    pd.testing.assert_frame_equal(table(hw3.category3(out, clim, sst_file=SST)), inline)
+    with pytest.raises(RuntimeError, match="contradicts coldSpells"):
+        hw3.category3(out, clim, sst_file=SST, coldSpells=False)
+    window = ("2010-01-01", "2010-12-31")
+    daily = hw3.category_daily3(SST, clim, out, window, coldSpells=True)
+    assert daily["category"].notna().any()
+    pd.testing.assert_frame_equal(hw3.category_daily3(SST, clim, out, window), daily)
+    with netcdf.Dataset(out, "r+") as f:
+        f.delncattr("coldSpells")
+    pd.testing.assert_frame_equal(hw3.category_daily3(SST, clim, out, window, coldSpells=True), daily)
+    assert hw3.category_daily3(SST, clim, out, window)["category"].isna().all()  # as heatwaves
+    with pytest.raises(RuntimeError, match="does not record"):
+        hw3.category3(out, clim, sst_file=SST)
+    pd.testing.assert_frame_equal(table(hw3.category3(out, clim, sst_file=SST, coldSpells=True)),
+                                  inline)

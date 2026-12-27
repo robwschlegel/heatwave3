@@ -128,7 +128,7 @@ hw3::ClimParams clim_params(int maxPadLength, int windowHalfWidth,
 hw3::DetectParams detect_params(int minDuration, int minDuration2, bool joinAcrossGaps,
                                 int maxGap, int maxGap2, bool coldSpells, int roundRes,
                                 int n_threads, bool category, bool southHemisphere,
-                                int compression, bool slim = false) {
+                                int compression, bool slim = false, int roundVal = 4) {
     hw3::DetectParams p;
     p.minDuration = minDuration;
     p.minDuration2 = minDuration2;
@@ -142,6 +142,7 @@ hw3::DetectParams detect_params(int minDuration, int minDuration2, bool joinAcro
     p.southHemisphere = southHemisphere;
     p.compression = compression;
     p.slim = slim;
+    p.roundVal = roundVal;
     return p;
 }
 
@@ -366,7 +367,7 @@ PYBIND11_MODULE(_core, m) {
              const std::string& threshClim2_var_name, const std::vector<std::string>& daily_file,
              const std::vector<std::string>& proto_file, int compression, bool slim,
              const OptDbl& lon_range, const OptDbl& lat_range, const OptStr& time_range,
-             const std::vector<double>& pctile) {
+             const std::vector<double>& pctile, int roundVal) {
               py::gil_scoped_release nogil;
               hw3::detect_events(file_in,
                                  make_analyses(clim_file, pctile, coldSpells, events_file,
@@ -375,7 +376,7 @@ PYBIND11_MODULE(_core, m) {
                                  detect_params(minDuration, minDuration2, joinAcrossGaps,
                                                maxGap, maxGap2, false, roundRes,
                                                n_threads, category, southHemisphere,
-                                               compression, slim),
+                                               compression, slim, roundVal),
                                  threshClim2_file, threshClim2_var_name,
                                  hw3::make_subset(val(lon_range), val(lat_range),
                                                   val(time_range), -1, {}));
@@ -389,7 +390,8 @@ PYBIND11_MODULE(_core, m) {
           py::arg("daily_file") = std::vector<std::string>{""}, py::arg("proto_file") = std::vector<std::string>{""},
           py::arg("compression") = 1, py::arg("slim") = false,
           py::arg("lon_range") = py::none(), py::arg("lat_range") = py::none(),
-          py::arg("time_range") = py::none(), py::arg("pctile") = std::vector<double>{hw3::NA_DOUBLE});
+          py::arg("time_range") = py::none(), py::arg("pctile") = std::vector<double>{hw3::NA_DOUBLE},
+          py::arg("roundVal") = 4);
 
     m.def("hw3_detect_events_multi",
           [](const std::vector<std::string>& files, const std::vector<std::string>& clim_file,
@@ -400,7 +402,7 @@ PYBIND11_MODULE(_core, m) {
              const std::string& threshClim2_var_name, bool skip_bad_files,
              const std::vector<std::string>& daily_file, const std::vector<std::string>& proto_file,
              int compression, bool slim, const OptDbl& lon_range, const OptDbl& lat_range,
-             const std::vector<double>& pctile) {
+             const std::vector<double>& pctile, int roundVal) {
               py::gil_scoped_release nogil;
               hw3::detect_events_multi(files,
                                        make_analyses(clim_file, pctile, coldSpells,
@@ -410,7 +412,7 @@ PYBIND11_MODULE(_core, m) {
                                                      joinAcrossGaps, maxGap, maxGap2,
                                                      false, roundRes, n_threads,
                                                      category, southHemisphere, compression,
-                                                     slim),
+                                                     slim, roundVal),
                                        val(threshClim2_files), threshClim2_var_name,
                                        skip_bad_files,
                                        hw3::make_subset(val(lon_range), val(lat_range), {},
@@ -425,7 +427,8 @@ PYBIND11_MODULE(_core, m) {
           py::arg("skip_bad_files") = false, py::arg("daily_file") = std::vector<std::string>{""},
           py::arg("proto_file") = std::vector<std::string>{""}, py::arg("compression") = 1, py::arg("slim") = false,
           py::arg("lon_range") = py::none(), py::arg("lat_range") = py::none(),
-          py::arg("pctile") = std::vector<double>{hw3::NA_DOUBLE});
+          py::arg("pctile") = std::vector<double>{hw3::NA_DOUBLE},
+          py::arg("roundVal") = 4);
 
     m.def("hw3_detect_all",
           [](const std::vector<std::string>& files, bool multi, const std::string& var_name,
@@ -440,7 +443,7 @@ PYBIND11_MODULE(_core, m) {
              bool joinAcrossGaps, int maxGap, int maxGap2, int roundRes, bool category,
              bool southHemisphere, const OptStr& threshClim2_files,
              const std::string& threshClim2_var_name, bool slim, int n_threads,
-             int compression, bool skip_bad_files) {
+             int compression, bool skip_bad_files, int roundVal) {
               if (climatologyPeriod.size() != 2)
                   throw std::invalid_argument("climatologyPeriod must have two dates.");
               py::gil_scoped_release nogil;
@@ -453,7 +456,7 @@ PYBIND11_MODULE(_core, m) {
                                           detrend, compression),
                               detect_params(minDuration, minDuration2, joinAcrossGaps, maxGap,
                                             maxGap2, false, roundRes, n_threads, category,
-                                            southHemisphere, compression, slim),
+                                            southHemisphere, compression, slim, roundVal),
                               make_analyses(clim_file, pctile, coldSpells, events_file,
                                             daily_file, proto_file),
                               val(threshClim2_files), threshClim2_var_name, skip_bad_files);
@@ -469,7 +472,7 @@ PYBIND11_MODULE(_core, m) {
           py::arg("maxGap"), py::arg("maxGap2"), py::arg("roundRes"), py::arg("category"),
           py::arg("southHemisphere"), py::arg("threshClim2_files"),
           py::arg("threshClim2_var_name"), py::arg("slim"), py::arg("n_threads"),
-          py::arg("compression"), py::arg("skip_bad_files"));
+          py::arg("compression"), py::arg("skip_bad_files"), py::arg("roundVal") = 4);
 
     // Per-day detection on arrays (detect_event_array3). temp, seas and thresh
     // share one shape, time on the last axis, so a C-ordered array is already
@@ -481,7 +484,7 @@ PYBIND11_MODULE(_core, m) {
              py::array_t<double, py::array::c_style | py::array::forcecast> thresh,
              int minDuration, bool joinAcrossGaps, int maxGap, bool coldSpells,
              int roundRes, int n_threads, bool event, bool event_no, bool intensity,
-             bool category) {
+             bool category, int roundVal) {
               if (temp.ndim() < 1)
                   throw std::invalid_argument("temp must have at least one dimension (time).");
               std::vector<py::ssize_t> shape(temp.shape(), temp.shape() + temp.ndim());
@@ -522,7 +525,7 @@ PYBIND11_MODULE(_core, m) {
                                            static_cast<int>(npixels), static_cast<int>(ntime),
                                            detect_params(minDuration, minDuration, joinAcrossGaps,
                                                          maxGap, maxGap, coldSpells, roundRes,
-                                                         n_threads, false, false, 0),
+                                                         n_threads, false, false, 0, false, roundVal),
                                            out);
               }
               return result;
@@ -530,7 +533,8 @@ PYBIND11_MODULE(_core, m) {
           py::arg("temp"), py::arg("seas"), py::arg("thresh"), py::arg("minDuration") = 5,
           py::arg("joinAcrossGaps") = true, py::arg("maxGap") = 2, py::arg("coldSpells") = false,
           py::arg("roundRes") = 4, py::arg("n_threads") = 0, py::arg("event") = true,
-          py::arg("event_no") = false, py::arg("intensity") = true, py::arg("category") = true);
+          py::arg("event_no") = false, py::arg("intensity") = true, py::arg("category") = true,
+          py::arg("roundVal") = 4);
 
     // Product readers
 
@@ -689,49 +693,50 @@ PYBIND11_MODULE(_core, m) {
     m.def("hw3_category_daily",
           [](const std::string& sst_file, const std::string& clim_file,
              const std::string& event_file, const std::vector<int>& t_jd_range,
-             const std::string& var_name, bool coldSpells, double ice_thresh, int roundRes) {
+             const std::string& var_name, int coldSpells, double ice_thresh, int roundRes,
+             int roundVal) {
               hw3::DailyCatResult r;
               {
                   py::gil_scoped_release nogil;
                   r = hw3::category_daily(sst_file, clim_file, event_file, t_jd_range,
-                                          var_name, coldSpells, ice_thresh, roundRes);
+                                          var_name, coldSpells, ice_thresh, roundRes, roundVal);
               }
               return daily_cat_dict(std::move(r));
           },
           py::arg("sst_file"), py::arg("clim_file"), py::arg("event_file"),
-          py::arg("t_jd_range"), py::arg("var_name") = "", py::arg("coldSpells") = false,
-          py::arg("ice_thresh") = -1.7, py::arg("roundRes") = 2);
+          py::arg("t_jd_range"), py::arg("var_name") = "", py::arg("coldSpells") = -1,
+          py::arg("ice_thresh") = -1.7, py::arg("roundRes") = 2, py::arg("roundVal") = 4);
 
     m.def("hw3_category_daily_multi",
           [](const std::vector<std::string>& files, const std::string& clim_file,
              const std::string& event_file, const std::vector<int>& t_jd_range,
-             const std::string& var_name, bool coldSpells, double ice_thresh, int roundRes,
-             bool skip_bad_files) {
+             const std::string& var_name, int coldSpells, double ice_thresh, int roundRes,
+             bool skip_bad_files, int roundVal) {
               hw3::DailyCatResult r;
               {
                   py::gil_scoped_release nogil;
                   r = hw3::category_daily_multi(files, clim_file, event_file, t_jd_range,
                                                 var_name, coldSpells, ice_thresh, roundRes,
-                                                skip_bad_files);
+                                                skip_bad_files, roundVal);
               }
               return daily_cat_dict(std::move(r));
           },
           py::arg("files"), py::arg("clim_file"), py::arg("event_file"),
-          py::arg("t_jd_range"), py::arg("var_name") = "", py::arg("coldSpells") = false,
+          py::arg("t_jd_range"), py::arg("var_name") = "", py::arg("coldSpells") = -1,
           py::arg("ice_thresh") = -1.7, py::arg("roundRes") = 2,
-          py::arg("skip_bad_files") = false);
+          py::arg("skip_bad_files") = false, py::arg("roundVal") = 4);
 
     // Event-file summaries
 
     m.def("hw3_category",
           [](const std::string& event_file, const std::string& clim_file,
              const std::string& hemisphere, int roundVal, const OptStr& sst_files,
-             const std::string& var_name, bool skip_bad_files) {
+             const std::string& var_name, bool skip_bad_files, int coldSpells) {
               hw3::CategoryResult r;
               {
                   py::gil_scoped_release nogil;
                   r = hw3::category(event_file, clim_file, val(sst_files), var_name,
-                                    skip_bad_files, hemisphere, roundVal);
+                                    skip_bad_files, hemisphere, roundVal, coldSpells);
               }
               py::dict d;
               d["event_no"] = np(std::move(r.event_no));
@@ -751,7 +756,7 @@ PYBIND11_MODULE(_core, m) {
           },
           py::arg("event_file"), py::arg("clim_file") = "", py::arg("hemisphere") = "south",
           py::arg("roundVal") = 4, py::arg("sst_files") = py::none(), py::arg("var_name") = "",
-          py::arg("skip_bad_files") = false);
+          py::arg("skip_bad_files") = false, py::arg("coldSpells") = -1);
 
     m.def("hw3_block_average", [](const std::string& event_file) {
         hw3::BlockAverageResult r;

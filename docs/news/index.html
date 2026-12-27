@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -20,6 +20,7 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/heatwave3.html">Getting started with heatwave3</a></li>
+    <li><a class="dropdown-item" href="../articles/category-rules.html">How event categories are defined</a></li>
     <li><a class="dropdown-item" href="../articles/depth-range.html">Depth-resolved (4D) marine heatwave analysis</a></li>
     <li><a class="dropdown-item" href="../articles/blob-depth-connectivity.html">4D blob connectivity through the water column</a></li>
     <li><a class="dropdown-item" href="../articles/netcdf-output.html">NetCDF output internals</a></li>
@@ -56,9 +57,24 @@
     </div>
 
     <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.6.5.9000" id="heatwave3-1659000">heatwave3 1.6.5.9000<a class="anchor" aria-label="anchor" href="#heatwave3-1659000"></a></h2>
+<div class="section level3">
+<h3 id="categories-where-the-threshold-is-on-the-wrong-side-of-the-climatology-1-6-5-9000">Categories where the threshold is on the wrong side of the climatology<a class="anchor" aria-label="anchor" href="#categories-where-the-threshold-is-on-the-wrong-side-of-the-climatology-1-6-5-9000"></a></h3>
+<ul><li>
+<strong>A day whose <code>thresh</code> is on the wrong side of <code>seas</code>, or equal to it, has no category</strong> (<a href="https://github.com/robwschlegel/heatwave3/issues/32" class="external-link">#32</a>). Since 1.4.0 almost all such days were category IV. They now count as gap days in the event percentages, and an event with only such days has category <code>NA</code>.</li>
+<li>
+<strong>A day exactly on the 2x, 3x or 4x limit has the higher category in the daily output too</strong>, as in the event percentages. A day exactly on the threshold no longer counts as moderate in the percentages.</li>
+<li>
+<strong><code><a href="../reference/category3.html">category3()</a></code> reads from the event file whether its events are heatwaves or cold-spells</strong>, instead of guessing it from the sign of the intensities, which could give wrong categories throughout a file. The new <code>coldSpells</code> argument is needed only for files that do not record it. <code><a href="../reference/category_daily3.html">category_daily3()</a></code> reads it too: its <code>coldSpells</code> argument, <code>FALSE</code> before, no longer has to be set.</li>
+<li>
+<code><a href="../reference/detect_event3.html">detect_event3()</a></code>, <code><a href="../reference/detect3.html">detect3()</a></code>, <code><a href="../reference/detect_event_array3.html">detect_event_array3()</a></code> and <code><a href="../reference/category_daily3.html">category_daily3()</a></code> have a <code>roundVal</code> argument, the decimals of the category limits (default 4, as before).</li>
+<li>These changes apply to R and Python. Regenerate affected daily files and event tables with stored categories. Event detection, dates and intensities are unchanged. The article <a href="https://robwschlegel.github.io/heatwave3/articles/category-rules.html">How event categories are defined</a> gives the reasons and the differences from earlier versions and heatwaveR.</li>
+</ul></div>
+</div>
+    <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.6.5" id="heatwave3-165">heatwave3 1.6.5<a class="anchor" aria-label="anchor" href="#heatwave3-165"></a></h2>
 <div class="section level3">
-<h3 id="daily-and-event-categories-on-joined-gap-days-1-7-0">Daily and event categories on joined gap days<a class="anchor" aria-label="anchor" href="#daily-and-event-categories-on-joined-gap-days-1-7-0"></a></h3>
+<h3 id="daily-and-event-categories-on-joined-gap-days-1-6-5">Daily and event categories on joined gap days<a class="anchor" aria-label="anchor" href="#daily-and-event-categories-on-joined-gap-days-1-6-5"></a></h3>
 <ul><li>A day between two joined heatwaves or cold spells keeps its event flag. Its daily category is zero unless the temperature strictly crosses the threshold. Previously a reversed ordering of the seasonal mean and threshold could assign Category IV to a gap day.</li>
 <li>Event percentages still include ties. A day now has to reach each lower level before it counts towards a higher one. This prevents negative percentages when the levels run in reverse.</li>
 <li>These changes apply to R and Python. Regenerate affected daily files and event tables with stored categories to pick up the correction. Event detection, dates and intensities are unchanged.</li>

@@ -23,7 +23,8 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
                   threshClim2=None, threshClim2_var_name=None, coldSpells=False,
                   category=False, hemisphere="south", roundRes=4, daily="none",
                   slim=False, protoEvent=False, n_threads=None, compression=1,
-                  skip_bad_files=False, quiet=False, zarr_out=None, pctile=None):
+                  skip_bad_files=False, quiet=False, zarr_out=None, pctile=None,
+                  roundVal=4):
     """Detect marine heatwaves (or cold-spells) in gridded data.
 
     The gridded equivalent of ``heatwaveR::detect_event()``, using a
@@ -118,6 +119,8 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
         holds several (see :func:`ts2clm3`); ``None`` uses the only one. May
         be a list: one for each ``name``, or several for one ``name`` (see
         Notes).
+    roundVal : int
+        Decimal places of the category limits (see :func:`category3`).
 
     Returns
     -------
@@ -218,7 +221,8 @@ def detect_event3(file_in, name, clim_file=None, var_name=None, lon_range=None,
                     maxGap2=int(maxGap2), roundRes=int(roundRes),
                     n_threads=nthreads(n_threads), compression=compression_level(compression),
                     category=bool(category), southHemisphere=south,
-                    threshClim2_var_name=t2_vn, slim=bool(slim), lon_range=lon_range, lat_range=lat_range)
+                    threshClim2_var_name=t2_vn, slim=bool(slim), lon_range=lon_range, lat_range=lat_range,
+                    roundVal=int(roundVal))
         with quiet_core(quiet):
             if multi:
                 _core.hw3_detect_events_multi(files, threshClim2_files=thresh2,
@@ -314,7 +318,7 @@ def detect3(file_in, name, climatologyPeriod, var_name=None, lon_range=None,
             threshClim2_var_name=None, coldSpells=False, category=False,
             hemisphere="south", roundClm=4, roundRes=4, daily="none", slim=False,
             protoEvent=False, n_threads=None, compression=1, skip_bad_files=False,
-            quiet=False, zarr_out=None):
+            quiet=False, zarr_out=None, roundVal=4):
     """Climatology and event detection in one call (the primary entry point).
 
     Runs :func:`ts2clm3` then :func:`detect_event3` with the same ``name``
@@ -388,7 +392,7 @@ def detect3(file_in, name, climatologyPeriod, var_name=None, lon_range=None,
                 roundRes=int(roundRes), category=bool(category), southHemisphere=south,
                 threshClim2_files=thresh2, threshClim2_var_name=t2_vn or "", slim=bool(slim),
                 n_threads=nthreads(n_threads), compression=compression_level(compression),
-                skip_bad_files=bool(skip_bad_files))
+                skip_bad_files=bool(skip_bad_files), roundVal=int(roundVal))
     written = [{"clim": c, **w} for c, w in zip(dict.fromkeys(an["clim_file"]), _written(an))]
     return _finish(written, single, source, zarr_out, quiet)
 
@@ -460,7 +464,8 @@ ARRAY_OUTPUTS = ("event", "event_no", "intensity", "category")
 
 def detect_event_array3(temp, seas, thresh, minDuration=5, joinAcrossGaps=True, maxGap=2,
                         coldSpells=False, roundRes=4,
-                        outputs=("event", "intensity", "category"), n_threads=None):
+                        outputs=("event", "intensity", "category"), n_threads=None,
+                        roundVal=4):
     """Detect marine heatwaves (or cold-spells) day by day in arrays.
 
     The in-memory counterpart of :func:`detect_event3` with ``daily="only"``:
@@ -497,6 +502,8 @@ def detect_event_array3(temp, seas, thresh, minDuration=5, joinAcrossGaps=True, 
         Threads for the per-pixel computation; ``None`` uses the session
         default (see :func:`setHW3threads`). Use 1 when the calls themselves
         run in parallel, as with dask.
+    roundVal : int
+        Decimal places of the category limits (see :func:`category3`).
 
     Returns
     -------
@@ -513,7 +520,8 @@ def detect_event_array3(temp, seas, thresh, minDuration=5, joinAcrossGaps=True, 
           rounded to ``roundRes``; NaN where either is missing.
         - ``category`` (int8): the daily Hobday et al. (2018) category, 1 (I
           Moderate) to 4 (IV Extreme), on event days beyond the threshold;
-          0 on all other days.
+          0 on all other days, and where the category is undefined (see
+          :func:`category3`).
 
         A pixel with no temperature or no ``seas`` at all gets ``False``,
         0, NaN and 0. Results are identical to the per-day file of
@@ -547,7 +555,7 @@ def detect_event_array3(temp, seas, thresh, minDuration=5, joinAcrossGaps=True, 
         np.asarray(temp), np.asarray(seas), np.asarray(thresh),
         minDuration=int(minDuration), joinAcrossGaps=bool(joinAcrossGaps), maxGap=int(maxGap),
         coldSpells=bool(coldSpells), roundRes=int(roundRes), n_threads=nthreads(n_threads),
-        **{name: name in outputs for name in ARRAY_OUTPUTS})
+        roundVal=int(roundVal), **{name: name in outputs for name in ARRAY_OUTPUTS})
     arrays = tuple(result[name] for name in outputs)
     return arrays[0] if len(arrays) == 1 else arrays
 

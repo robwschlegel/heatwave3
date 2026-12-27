@@ -28,6 +28,8 @@
 #' @param n_threads Number of threads for the per-pixel computation. Default
 #'   \code{NULL}: the session default (see \code{\link{setHW3threads}}). Use
 #'   \code{1} when the calls themselves run in parallel.
+#' @param roundVal Decimal places of the category limits (see
+#'   \code{\link{category3}}). Default \code{4}.
 #'
 #' @return One array per name in \code{outputs}, each with the dimensions
 #'   (and dimnames) of \code{temp}: the array itself when one output is
@@ -42,7 +44,8 @@
 #'       rounded to \code{roundRes}; \code{NA} where either is missing.}
 #'     \item{category}{Integer: the daily Hobday et al. (2018) category, 1 (I
 #'       Moderate) to 4 (IV Extreme), on event days beyond the threshold;
-#'       0 on all other days.}
+#'       0 on all other days, and where the category is undefined
+#'       (see \code{\link{category3}}).}
 #'   }
 #'   A pixel with no temperature or no \code{seas} at all gets \code{FALSE},
 #'   0, \code{NA} and 0. Results are identical to the per-day file of
@@ -82,7 +85,8 @@ detect_event_array3 <- function(temp, seas, thresh,
                                 coldSpells = FALSE,
                                 roundRes = 4,
                                 outputs = c("event", "intensity", "category"),
-                                n_threads = NULL) {
+                                n_threads = NULL,
+                                roundVal = 4) {
 
   valid <- c("event", "event_no", "intensity", "category")
   if (!is.character(outputs) || length(outputs) == 0 || anyDuplicated(outputs) ||
@@ -110,7 +114,8 @@ detect_event_array3 <- function(temp, seas, thresh,
     event = "event" %in% outputs,
     event_no = "event_no" %in% outputs,
     intensity = "intensity" %in% outputs,
-    category = "category" %in% outputs
+    category = "category" %in% outputs,
+    roundVal = as.integer(roundVal)
   )
 
   res <- lapply(res[outputs], function(x) {

@@ -186,7 +186,7 @@ ts2clm3(file_in = sst_file,
 #> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Computing climatology with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -195,11 +195,11 @@ ts2clm3(file_in = sst_file,
   6/6 pixels (100%)
 #> Writing climatology to /tmp/cape_coast_clim.nc...
 #> Done.
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Climatology written to: /tmp/cape_coast_clim.nc
 #> Rows (long format): 2,196   grid: 2 lon x 3 lat
-#>
+#> 
 #> Head:
 #>      lon     lat doy     seas   thresh
 #> 1 26.525 -34.125   1 294.4175 295.9932
@@ -207,7 +207,7 @@ ts2clm3(file_in = sst_file,
 #> 3 26.525 -34.125   3 294.5055 296.0700
 #> 4 26.525 -34.125   4 294.5491 296.1114
 #> 5 26.525 -34.125   5 294.5922 296.1533
-#>
+#> 
 #> Tail:
 #>         lon     lat doy     seas   thresh
 #> 2192 26.575 -34.025 362 293.5284 295.1877
@@ -215,12 +215,12 @@ ts2clm3(file_in = sst_file,
 #> 2194 26.575 -34.025 364 293.6041 295.2490
 #> 2195 26.575 -34.025 365 293.6456 295.2806
 #> 2196 26.575 -34.025 366 293.6883 295.3129
-#>
+#> 
 #> Summary:
 #>   ocean pixels (valid climatology): 6
 #>   seas:   291.1 to 295.6
 #>   thresh: 292.4 to 297.6
-#>
+#> 
 #> Examine with  hw3_export("/tmp/cape_coast_clim.nc", n = 20)
 #> or export with hw3_export("/tmp/cape_coast_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
@@ -233,7 +233,7 @@ ts2clm3(file_in = sst_file,
 #> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Computing climatology with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -242,11 +242,11 @@ ts2clm3(file_in = sst_file,
   6/6 pixels (100%)
 #> Writing climatology to /tmp/cape_coast_both_clim.nc...
 #> Done.
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Climatology written to: /tmp/cape_coast_both_clim.nc
 #> Rows (long format): 2,196   grid: 2 lon x 3 lat
-#>
+#> 
 #> Head:
 #>      lon     lat doy     seas thresh_p90 thresh_p10
 #> 1 26.525 -34.125   1 294.4175   295.9932   292.6069
@@ -254,7 +254,7 @@ ts2clm3(file_in = sst_file,
 #> 3 26.525 -34.125   3 294.5055   296.0700   292.6917
 #> 4 26.525 -34.125   4 294.5491   296.1114   292.7345
 #> 5 26.525 -34.125   5 294.5922   296.1533   292.7736
-#>
+#> 
 #> Tail:
 #>         lon     lat doy     seas thresh_p90 thresh_p10
 #> 2192 26.575 -34.025 362 293.5284   295.1877   291.6923
@@ -262,13 +262,13 @@ ts2clm3(file_in = sst_file,
 #> 2194 26.575 -34.025 364 293.6041   295.2490   291.7575
 #> 2195 26.575 -34.025 365 293.6456   295.2806   291.8012
 #> 2196 26.575 -34.025 366 293.6883   295.3129   291.8445
-#>
+#> 
 #> Summary:
 #>   ocean pixels (valid climatology): 6
 #>   seas:   291.1 to 295.6
 #>   thresh_p90: 292.4 to 297.6
 #>   thresh_p10: 289.7 to 293.5
-#>
+#> 
 #> Examine with  hw3_export("/tmp/cape_coast_both_clim.nc", n = 20)
 #> or export with hw3_export("/tmp/cape_coast_both_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------

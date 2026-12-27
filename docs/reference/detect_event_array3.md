@@ -21,7 +21,8 @@ detect_event_array3(
   coldSpells = FALSE,
   roundRes = 4,
   outputs = c("event", "intensity", "category"),
-  n_threads = NULL
+  n_threads = NULL,
+  roundVal = 4
 )
 ```
 
@@ -74,6 +75,12 @@ detect_event_array3(
   [`setHW3threads`](https://robwschlegel.github.io/heatwave3/reference/getHW3threads.md)).
   Use `1` when the calls themselves run in parallel.
 
+- roundVal:
+
+  Decimal places of the category limits (see
+  [`category3`](https://robwschlegel.github.io/heatwave3/reference/category3.md)).
+  Default `4`.
+
 ## Value
 
 One array per name in `outputs`, each with the dimensions (and dimnames)
@@ -98,7 +105,9 @@ named list in the order of `outputs`.
 - category:
 
   Integer: the daily Hobday et al. (2018) category, 1 (I Moderate) to 4
-  (IV Extreme), on event days beyond the threshold; 0 on all other days.
+  (IV Extreme), on event days beyond the threshold; 0 on all other days,
+  and where the category is undefined (see
+  [`category3`](https://robwschlegel.github.io/heatwave3/reference/category3.md)).
 
 A pixel with no temperature or no `seas` at all gets `FALSE`, 0, `NA`
 and 0. Results are identical to the per-day file of

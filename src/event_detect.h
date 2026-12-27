@@ -28,30 +28,30 @@ struct DailyBuffers {
     signed char* category = nullptr;     // daily Hobday category (0 = none, 1-4)
 };
 
-// ---- Hobday et al. (2018) categories, as heatwaveR::category() ----
+// ---- Hobday et al. (2018) categories ----
 //
 // Category levels for one pixel, per day of year (index 0-365): the threshold
 // and thresh + k x diff for k = 1, 2, 3, where diff = round(thresh - seas,
 // digits) and each level is rounded to `digits`, built cumulatively as in
-// heatwaveR. NaN where the climatology is missing.
+// heatwaveR. NaN where the climatology is missing or where thresh is not above
+// seas (not below it for cold-spells), so the day has no category.
 struct CategoryLevels {
     double level[4][366];  // [0] thresh, [1] 2x, [2] 3x, [3] 4x
 };
 void category_levels(const double* seas, const double* thresh, int digits,
-                     CategoryLevels& out);
+                     bool coldSpells, CategoryLevels& out);
 
-// Daily category, as heatwaveR::category(climatology = TRUE): 1-4 when temp
-// is strictly beyond the threshold .. 4x level (below it for cold-spells),
-// 0 otherwise, when temp is missing or when any level is missing. doy is
-// 1-366.
+// Daily category: 1 when temp is strictly beyond the threshold (below it for
+// cold-spells), 2-4 when it is also at or beyond the 2x-4x level; 0 otherwise,
+// or when temp or the levels are missing. doy is 1-366.
 int daily_category(double temp, int doy, const CategoryLevels& L, bool coldSpells);
 
 // Event category, as heatwaveR::category(): over the event's n days, count
-// the days at or beyond each level (missing temperatures do not count); p_*
+// the days of each daily category (days without one do not count); p_*
 // are integer percentages of `duration` (rounded half to even, like R's
 // round()), and the category is IV if p_extreme > 0, else III if
-// p_severe > 0, else II if p_strong > 0, else I. When no day reaches the
-// threshold the category is 0 (none) and p_* are NaN, as heatwaveR's NA.
+// p_severe > 0, else II if p_strong > 0, else I. When no day has a
+// category, the event's is 0 (none) and p_* are NaN, as heatwaveR's NA.
 struct EventCategory {
     int category = 0;
     double p_moderate, p_strong, p_severe, p_extreme;
@@ -75,6 +75,7 @@ PixelEvents detect_pixel_events(
     int maxGap2,
     bool coldSpells,
     int roundRes,
+    int roundVal,              // decimals of the category levels
     bool category,
     bool southHemisphere,
     const DailyBuffers* daily = nullptr  // optional per-day output (this pixel's slice)
@@ -96,6 +97,7 @@ void detect_events_grid(
     int maxGap2,
     bool coldSpells,
     int roundRes,
+    int roundVal,              // decimals of the category levels
     int n_threads,
     bool category,
     bool southHemisphere,
@@ -144,6 +146,7 @@ void detect_events_array_grid(
     int maxGap,
     bool coldSpells,
     int roundRes,
+    int roundVal,              // decimals of the category levels
     int n_threads,
     const DailyBuffers& out
 );

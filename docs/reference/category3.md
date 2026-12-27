@@ -20,7 +20,8 @@ category3(
   roundVal = 4L,
   S = NULL,
   sst_file = NULL,
-  var_name = NULL
+  var_name = NULL,
+  coldSpells = NULL
 )
 ```
 
@@ -62,6 +63,14 @@ category3(
 
   Name of the SST variable in `sst_file`; auto-detected when `NULL`.
 
+- coldSpells:
+
+  Logical. Are the events cold-spells? Default `NULL`: as recorded in
+  the event file, which every file written by
+  [`detect_event3`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md)
+  does. Only required to compute categories for an event file that does
+  not record it.
+
 ## Value
 
 A data.frame with columns: event_no, lon, lat, peak_date, category,
@@ -70,16 +79,31 @@ intensity_max, duration, p_moderate, p_strong, p_severe, p_extreme
 
 ## Details
 
-Categories follow
-[`heatwaveR::category()`](https://robwschlegel.github.io/heatwaveR/reference/category.html).
-For each event day the category limits are the threshold and
-`thresh + k * diff` (k = 1, 2, 3), with `diff = thresh - seas` and each
-limit rounded to `roundVal` decimals. `p_moderate` to `p_extreme` are
-the percentages of the event's duration (days, rounded to whole numbers)
-spent in each category, and the event's category is the highest one with
-a non-zero percentage. Works for both marine heatwaves and cold-spells
-(cold-spells are recognised, as in heatwaveR, by their negative
-intensities). The season is that of the event's peak month.
+The category of a day is the number of times its temperature exceeds the
+interval between the seasonal climatology and the threshold. The limits
+are the threshold and `thresh + k * diff` (k = 1, 2, 3), with
+`diff = thresh - seas` and each limit rounded to `roundVal` decimals. As
+for detection, the temperature must be beyond the threshold; a day
+exactly on a higher limit belongs to the higher category. The daily
+categories of
+[`detect_event3`](https://robwschlegel.github.io/heatwave3/reference/detect_event3.md),
+[`detect_event_array3`](https://robwschlegel.github.io/heatwave3/reference/detect_event_array3.md)
+and
+[`category_daily3`](https://robwschlegel.github.io/heatwave3/reference/category_daily3.md)
+follow the same rule. `p_moderate` to `p_extreme` are the percentages of
+the event's duration (days, rounded to whole numbers) spent in each
+category, and the event's category is the highest one with a non-zero
+percentage. The season is that of the event's peak month.
+
+The category is undefined on a day whose threshold is not above the
+seasonal climatology (for cold-spells, not below it), as can happen
+under sea ice, where the temperature barely varies: there is no interval
+to count. Such days have no daily category and count towards the event's
+percentages as gap days do, that is, only in its duration. An event with
+only such days has category and percentages `NA`; its dates, duration
+and intensities are unaffected. This differs from
+[`heatwaveR::category()`](https://robwschlegel.github.io/heatwaveR/reference/category.html),
+which gives most of these days category IV.
 
 If the event file already contains categories, `category3()` reads those
 values directly, and `clim_file` and `sst_file` may be omitted.
@@ -98,7 +122,7 @@ detect3(sst_file, name = stem,
 #> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Computing climatology with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -109,7 +133,7 @@ detect3(sst_file, name = stem,
 #> Done.
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Detecting events with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -119,11 +143,11 @@ detect3(sst_file, name = stem,
 #> Found 609 events across 6 pixels
 #> Writing events to /tmp/demo_events.nc...
 #> Done.
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Climatology written to: /tmp/demo_clim.nc
 #> Rows (long format): 2,196   grid: 2 lon x 3 lat
-#>
+#> 
 #> Head:
 #>      lon     lat doy     seas   thresh
 #> 1 26.525 -34.125   1 294.4175 295.9932
@@ -131,7 +155,7 @@ detect3(sst_file, name = stem,
 #> 3 26.525 -34.125   3 294.5055 296.0700
 #> 4 26.525 -34.125   4 294.5491 296.1114
 #> 5 26.525 -34.125   5 294.5922 296.1533
-#>
+#> 
 #> Tail:
 #>         lon     lat doy     seas   thresh
 #> 2192 26.575 -34.025 362 293.5284 295.1877
@@ -139,20 +163,20 @@ detect3(sst_file, name = stem,
 #> 2194 26.575 -34.025 364 293.6041 295.2490
 #> 2195 26.575 -34.025 365 293.6456 295.2806
 #> 2196 26.575 -34.025 366 293.6883 295.3129
-#>
+#> 
 #> Summary:
 #>   ocean pixels (valid climatology): 6
 #>   seas:   291.1 to 295.6
 #>   thresh: 292.4 to 297.6
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_clim.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_clim.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
-#>
+#> 
 #> ------------------------------------------------------------------
 #> Events written to: /tmp/demo_events.nc
 #> Rows (long format): 609
-#>
+#> 
 #> Head:
 #>      lon     lat pixel_index event_no date_start  date_peak   date_end duration
 #> 1 26.525 -34.125           0        1 1982-11-06 1982-11-14 1982-11-24       19
@@ -184,7 +208,7 @@ detect3(sst_file, name = stem,
 #> 3            0.0677                  1773.69     0.0579       0.0985
 #> 4            0.3945                  2062.97     0.7383       0.2044
 #> 5            0.1824                  1764.43     0.2438       0.1360
-#>
+#> 
 #> Tail:
 #>        lon     lat pixel_index event_no date_start  date_peak   date_end
 #> 605 26.575 -34.025           5       98 2019-07-07 2019-07-11 2019-07-14
@@ -216,13 +240,13 @@ detect3(sst_file, name = stem,
 #> 607            0.9940                  3531.97     0.5238       0.4265
 #> 608            0.4723                  1469.07     0.6940       0.4588
 #> 609            0.1695                  2050.83     0.4821       0.1454
-#>
+#> 
 #> Summary:
 #>   events: 609   pixels with events: 6
 #>   dates:  1982-11-06 to 2020-09-26
 #>   duration (days):     5 to    38
 #>   intensity_max:   1.314 to 4.911
-#>
+#> 
 #> Examine with  hw3_export("/tmp/demo_events.nc", n = 20)
 #> or export with hw3_export("/tmp/demo_events.nc", file_out = "out.csv")  (.csv/.rds/.parquet)
 #> ------------------------------------------------------------------
@@ -230,7 +254,7 @@ detect3(sst_file, name = stem,
 cats <- category3(paste0(stem, "_events.nc"), paste0(stem, "_clim.nc"),
                   sst_file = sst_file)
 table(cats$category)
-#>
+#> 
 #> I Moderate  II Strong III Severe 
 #>        476        131          2 
 # }

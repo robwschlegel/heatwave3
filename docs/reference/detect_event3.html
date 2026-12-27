@@ -11,7 +11,7 @@ gridded equivalent of heatwaveR::detect_event()."><meta property="og:image" cont
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -24,6 +24,7 @@ gridded equivalent of heatwaveR::detect_event()."><meta property="og:image" cont
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/heatwave3.html">Getting started with heatwave3</a></li>
+    <li><a class="dropdown-item" href="../articles/category-rules.html">How event categories are defined</a></li>
     <li><a class="dropdown-item" href="../articles/depth-range.html">Depth-resolved (4D) marine heatwave analysis</a></li>
     <li><a class="dropdown-item" href="../articles/blob-depth-connectivity.html">4D blob connectivity through the water column</a></li>
     <li><a class="dropdown-item" href="../articles/netcdf-output.html">NetCDF output internals</a></li>
@@ -94,7 +95,8 @@ gridded equivalent of <code><a href="https://robwschlegel.github.io/heatwaveR/re
 <span>  compression <span class="op">=</span> <span class="fl">1L</span>,</span>
 <span>  skip_bad_files <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  quiet <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  pctile <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  pctile <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  roundVal <span class="op">=</span> <span class="fl">4L</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -263,6 +265,11 @@ files, are still shown. Default <code>FALSE</code>.</p></dd>
 (the default) uses the only one. May be a vector: one for each <code>name</code>,
 or several for one <code>name</code> (see <em>Several analyses</em>).</p></dd>
 
+
+<dt id="arg-roundval">roundVal<a class="anchor" aria-label="anchor" href="#arg-roundval"></a></dt>
+<dd><p>Decimal places of the category limits (see
+<code><a href="category3.html">category3</a></code>). Default <code>4</code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -305,7 +312,7 @@ The climatologies must be on the same grid.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Computing climatology with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -349,7 +356,7 @@ The climatologies must be on the same grid.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -442,7 +449,7 @@ The climatologies must be on the same grid.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -580,7 +587,7 @@ The climatologies must be on the same grid.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Computing climatology with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -627,7 +634,7 @@ The climatologies must be on the same grid.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Analysis 1 of 2</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -642,7 +649,7 @@ The climatologies must be on the same grid.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Analysis 2 of 2</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)

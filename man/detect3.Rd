@@ -38,7 +38,8 @@ detect3(
   n_threads = NULL,
   compression = 1L,
   skip_bad_files = FALSE,
-  quiet = FALSE
+  quiet = FALSE,
+  roundVal = 4L
 )
 }
 \arguments{
@@ -149,6 +150,9 @@ or files with mismatched grids instead of failing. Default \code{FALSE}.}
 \item{quiet}{Logical. Suppress all console output: the progress messages
 and the post-computation summaries? Warnings, such as skipped files, are
 still shown. Default \code{FALSE}.}
+
+\item{roundVal}{Decimal places of the category limits (see
+\code{\link{category3}}). Default \code{4}.}
 }
 \value{
 Invisibly returns a named character vector of the NetCDF files

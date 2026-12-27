@@ -17,7 +17,7 @@ remote) today, and R will gain this once an R Zarr library supports what
 heatwave3 needs. See [R and Python](#r-and-python) for installation.
 
 \
-`remotes``::``install_github``(``"robwschlegel/heatwave3"``)``   ``# R`
+`remotes``::`[`install_github`](https://remotes.r-lib.org/reference/install_github.html)`(``"robwschlegel/heatwave3"``)``   ``# R`
 
 ``` bash
 pip install heatwave3                                 # Python
@@ -303,6 +303,10 @@ All functions are suffixed with `3` to avoid namespace conflicts with
 - [**Getting
   started**](https://robwschlegel.github.io/heatwave3/articles/heatwave3.html).
   Full pipeline walkthrough with spatial blob figures.
+- [**How event categories are
+  defined**](https://robwschlegel.github.io/heatwave3/articles/category-rules.html).
+  The category rules, the reasons for them, and the differences from
+  earlier versions and heatwaveR.
 - [**NetCDF output
   internals**](https://robwschlegel.github.io/heatwave3/articles/netcdf-output.html).
   Output file structure, CF compliance, and reading in R/Python/CDO.
@@ -385,6 +389,8 @@ By contributing to this project, you agree to abide by its terms.
 
 - [Getting started with
   heatwave3](https://robwschlegel.github.io/heatwave3/articles/heatwave3.md):
+- [How event categories are
+  defined](https://robwschlegel.github.io/heatwave3/articles/category-rules.md):
 - [NetCDF output
   internals](https://robwschlegel.github.io/heatwave3/articles/netcdf-output.md):
 - [Parallel performance: in-process threads vs R-side

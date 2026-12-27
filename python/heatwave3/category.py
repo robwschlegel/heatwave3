@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from . import _core
-from ._frames import CAT_LABELS
+from ._frames import CAT_LABELS, has_categories
 from ._utils import choose, date_strings, jd_to_datetime, nullable_int, resolve_input, to_jd
 from ._zarr import check_clim, clim_extent, clim_input, is_zarr, local_dir, nc_input
 from .events import _resolve_nc_input
@@ -20,17 +20,30 @@ _SEASONS = np.array(["", "Summer", "Fall", "Winter", "Spring"], dtype=object)
 
 
 def category3(event_file, clim_file=None, hemisphere="south", roundVal=4, S=None, sst_file=None,
-              var_name=None):
+              var_name=None, coldSpells=None):
     """Hobday et al. (2018) categories for each event.
 
-    Categories follow ``heatwaveR::category()``. For each event day the
-    category limits are the threshold and ``thresh + k * diff`` (k = 1, 2, 3),
-    with ``diff = thresh - seas`` and each limit rounded to ``roundVal``
-    decimals. ``p_moderate`` to ``p_extreme`` are the percentages of the
-    event's duration (days, rounded to whole numbers) spent in each category,
-    and the event's category is the highest one with a non-zero percentage.
-    Cold-spells are recognised, as in heatwaveR, by their negative
-    intensities. The season is that of the event's peak month.
+    The category of a day is the number of times its temperature exceeds the
+    interval between the seasonal climatology and the threshold. The limits
+    are the threshold and ``thresh + k * diff`` (k = 1, 2, 3), with
+    ``diff = thresh - seas`` and each limit rounded to ``roundVal`` decimals.
+    As for detection, the temperature must be beyond the threshold; a day
+    exactly on a higher limit belongs to the higher category. The daily
+    categories of :func:`detect_event3`, :func:`detect_event_array3` and
+    :func:`category_daily3` follow the same rule. ``p_moderate`` to
+    ``p_extreme`` are the percentages of the event's duration (days, rounded
+    to whole numbers) spent in each category, and the event's category is the
+    highest one with a non-zero percentage.
+    The season is that of the event's peak month.
+
+    The category is undefined on a day whose threshold is not above the
+    seasonal climatology (for cold-spells, not below it), as can happen under
+    sea ice, where the temperature barely varies: there is no interval to
+    count. Such days have no daily category and count towards the event's
+    percentages as gap days do, that is, only in its duration. An event with
+    only such days has category ``None`` and percentages NaN; its dates,
+    duration and intensities are unaffected. This differs from
+    ``heatwaveR::category()``, which gives most of these days category IV.
 
     Reads the categories computed inline by ``detect_event3(category=True)``;
     for event files without them, computes them from ``clim_file`` and
@@ -47,7 +60,7 @@ def category3(event_file, clim_file=None, hemisphere="south", roundVal=4, S=None
     hemisphere : {"south", "north"}
         Season naming convention.
     roundVal : int
-        Decimal places for the rounded outputs.
+        Decimal places of the category limits and the rounded outputs.
     S : bool, optional
         Deprecated; use ``hemisphere``.
     sst_file : str, path-like, or list of these, optional
@@ -56,6 +69,11 @@ def category3(event_file, clim_file=None, hemisphere="south", roundVal=4, S=None
         the event file has no categories.
     var_name : str, optional
         SST variable name; auto-detected when ``None``.
+    coldSpells : bool, optional
+        Whether the events are cold-spells. ``None`` (the default) uses what
+        the event file records, which every file written by
+        :func:`detect_event3` does. Only required to compute categories for an
+        event file that does not record it.
 
     Returns
     -------
@@ -75,7 +93,7 @@ def category3(event_file, clim_file=None, hemisphere="south", roundVal=4, S=None
     event_file = os.fspath(event_file)
     if clim_file is None:
         ev = _core.hw3_read_event_nc(event_file)
-        if len(ev["category"]) == 0 or not (ev["category"] > 0).any():
+        if not has_categories(ev):
             raise ValueError("clim_file and sst_file are required because the event file "
                              "does not contain pre-computed categories.")
         clim_file = ""
@@ -89,7 +107,8 @@ def category3(event_file, clim_file=None, hemisphere="south", roundVal=4, S=None
             sst_files = None if sst_file is None else _resolve_nc_input(sst_file, "sst_file")
             r = _core.hw3_category(event_file, os.fspath(clim_file), hemisphere=hemisphere,
                                    roundVal=int(roundVal), sst_files=sst_files,
-                                   var_name="" if var_name is None else var_name)
+                                   var_name="" if var_name is None else var_name,
+                                   coldSpells=-1 if coldSpells is None else int(bool(coldSpells)))
     return pd.DataFrame({
         "event_no": r["event_no"],
         "lon": r["lon"],
@@ -107,7 +126,8 @@ def category3(event_file, clim_file=None, hemisphere="south", roundVal=4, S=None
 
 
 def category_daily3(sst_file, clim_file, event_file, time_range, var_name=None,
-                    coldSpells=False, ice_thresh=-1.7, roundRes=2, skip_bad_files=False):
+                    coldSpells=None, ice_thresh=-1.7, roundRes=2, skip_bad_files=False,
+                    roundVal=4):
     """Per-pixel daily heatwave/cold-spell series for a date window.
 
     Built from SST, a climatology and an events file without re-running
@@ -127,14 +147,22 @@ def category_daily3(sst_file, clim_file, event_file, time_range, var_name=None,
         The window, e.g. ``("2026-05-10", "2026-05-20")``.
     var_name : str, optional
         SST variable name; auto-detected when ``None``.
-    coldSpells : bool
-        Cold-spell categories (also assigns the ice category).
+    coldSpells : bool, optional
+        Whether the events are cold-spells (which also get the ice category).
+        ``None`` (the default) uses what ``event_file`` records, which every
+        file written by :func:`detect_event3` does. Only needed for a file
+        that does not record it, whose events are otherwise taken to be
+        heatwaves. A value that contradicts the file is ignored, with a
+        warning.
     ice_thresh : float
-        Threshold below which a cold-spell day is assigned category 5 (ice).
+        Threshold below which a cold-spell day is assigned category 5 (ice),
+        also when its category is undefined (see :func:`category3`).
     roundRes : int
         Decimal places for ``intensity``.
     skip_bad_files : bool
         For multi-file input, skip unreadable or mismatched files.
+    roundVal : int
+        Decimal places of the category limits (see :func:`category3`).
 
     Returns
     -------
@@ -164,8 +192,10 @@ def category_daily3(sst_file, clim_file, event_file, time_range, var_name=None,
         files, multi = resolve_input(sst_file, missing_msg="File does not exist: ",
                                      dir_what="the SST directory")
         vn = "" if var_name is None else var_name
-        common = dict(t_jd_range=t_jd, var_name=vn, coldSpells=bool(coldSpells),
-                      ice_thresh=float(ice_thresh), roundRes=int(roundRes))
+        common = dict(t_jd_range=t_jd, var_name=vn,
+                      coldSpells=-1 if coldSpells is None else int(bool(coldSpells)),
+                      ice_thresh=float(ice_thresh), roundRes=int(roundRes),
+                      roundVal=int(roundVal))
         if multi:
             res = _core.hw3_category_daily_multi(files, os.fspath(clim_file),
                                                  os.fspath(event_file),

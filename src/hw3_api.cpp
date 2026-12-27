@@ -456,7 +456,7 @@ static void detect_and_write_events(GridData& gd, const AnalysisClim& clim,
         gd.time_days.data(), npixels, gd.ntime,
         p.minDuration, p.minDuration2,
         p.joinAcrossGaps, p.maxGap, p.maxGap2,
-        p.coldSpells, p.roundRes, p.n_threads,
+        p.coldSpells, p.roundRes, p.roundVal, p.n_threads,
         p.category, p.southHemisphere,
         event_lon, event_lat, pixel_idx, all_events,
         ds, dp, de,
@@ -642,7 +642,7 @@ void detect_events_array(const double* temp, const double* seas, const double* t
     buffers.category = out.category;
     detect_events_array_grid(temp, seas, thresh, npixels, ntime,
                              p.minDuration, p.joinAcrossGaps, p.maxGap,
-                             p.coldSpells, p.roundRes, p.n_threads, buffers);
+                             p.coldSpells, p.roundRes, p.roundVal, p.n_threads, buffers);
 }
 
 // ---- Daily categories for a date window ----
@@ -658,7 +658,8 @@ void detect_events_array(const double* temp, const double* seas, const double* t
 // threshold falls below ice_thresh.
 static DailyCatResult daily_cat_core(const GridData& gd, const ClimData& cd,
                                      const EventData& ed,
-                                     bool coldSpells, double ice_thresh, int roundRes) {
+                                     bool coldSpells, double ice_thresh, int roundRes,
+                                     int roundVal) {
     if (gd.nlon != cd.nlon || gd.nlat != cd.nlat || gd.ndepth != cd.ndepth) {
         throw std::runtime_error(strf(
             "Grid mismatch: SST is %d x %d x %d depth but climatology is %d x %d x %d depth",
@@ -702,7 +703,7 @@ static DailyCatResult daily_cat_core(const GridData& gd, const ClimData& cd,
         const double* seas = cd.seas.data() + static_cast<size_t>(px) * 366;
         const double* thr  = cd.thresh.data() + static_cast<size_t>(px) * 366;
         CategoryLevels levels;
-        category_levels(seas, thr, 4, levels);
+        category_levels(seas, thr, roundVal, coldSpells, levels);
 
         for (int t = 0; t < gd.ntime; ++t, ++r) {
             int jd = gd.time_days[t];
@@ -733,9 +734,9 @@ static DailyCatResult daily_cat_core(const GridData& gd, const ClimData& cd,
             res.event[r]    = (eno != 0);
             res.event_no[r] = (eno != 0) ? eno : NA_INT;
 
-            // Category on event days, as heatwaveR::category(climatology =
-            // TRUE); for cold-spells, every event day whose threshold is below
-            // ice_thresh is ice (5), as heatwaveR's MCSice.
+            // Category on event days, by the rule of the daily product; for
+            // cold-spells, every event day whose threshold is below ice_thresh
+            // is ice (5), as heatwaveR's MCSice, with or without a category.
             int cat = NA_INT;
             if (eno != 0) {
                 int c = daily_category(tv, doy + 1, levels, coldSpells);
@@ -755,6 +756,15 @@ static ClimData read_clim_for(const std::string& clim_file, const EventData& ed)
     return read_clim_netcdf(clim_file, SubsetSpec(), several ? ed.pctile : NA_DOUBLE);
 }
 
+// Direction for category_daily(): the events file's record, else the caller's
+static bool daily_direction(const EventData& ed, int coldSpells) {
+    if (ed.coldSpells < 0) return coldSpells == 1;
+    if (coldSpells >= 0 && coldSpells != ed.coldSpells)
+        hw3::err() << "Warning: coldSpells is ignored, because the events file records that its "
+                      "events are " << (ed.coldSpells ? "cold-spells" : "heatwaves") << std::endl;
+    return ed.coldSpells == 1;
+}
+
 // Daily marine-heatwave / cold-spell categories for a date window, built from a
 // single multi-time SST file + a heatwave3 climatology + a heatwave3 events
 // file. Only the SST time-window is read (hyperslab); no detection is re-run.
@@ -762,14 +772,14 @@ DailyCatResult category_daily(const std::string& sst_file,
                               const std::string& clim_file,
                               const std::string& event_file,
                               const std::vector<int>& t_jd_range,
-                              std::string var_name, bool coldSpells,
-                              double ice_thresh, int roundRes) {
+                              std::string var_name, int coldSpells,
+                              double ice_thresh, int roundRes, int roundVal) {
     EventData ed = read_event_netcdf(event_file);
     ClimData cd = read_clim_for(clim_file, ed);
     SubsetSpec ss = clim_extent_subset(cd, t_jd_range);
     if (var_name.empty()) var_name = detect_sst_variable(sst_file);
     GridData gd = read_sst_netcdf(sst_file, var_name, ss);
-    return daily_cat_core(gd, cd, ed, coldSpells, ice_thresh, roundRes);
+    return daily_cat_core(gd, cd, ed, daily_direction(ed, coldSpells), ice_thresh, roundRes, roundVal);
 }
 
 // As above, but reading the SST window from a vector of daily files (one time
@@ -778,25 +788,35 @@ DailyCatResult category_daily_multi(const std::vector<std::string>& files,
                                     const std::string& clim_file,
                                     const std::string& event_file,
                                     const std::vector<int>& t_jd_range,
-                                    std::string var_name, bool coldSpells,
+                                    std::string var_name, int coldSpells,
                                     double ice_thresh, int roundRes,
-                                    bool skip_bad_files) {
+                                    bool skip_bad_files, int roundVal) {
     EventData ed = read_event_netcdf(event_file);
     ClimData cd = read_clim_for(clim_file, ed);
     SubsetSpec ss = clim_extent_subset(cd, t_jd_range);
     if (var_name.empty() && !skip_bad_files && !files.empty())
         var_name = detect_sst_variable(files[0]);
     GridData gd = read_sst_multi_netcdf(files, var_name, ss, skip_bad_files);
-    return daily_cat_core(gd, cd, ed, coldSpells, ice_thresh, roundRes);
+    return daily_cat_core(gd, cd, ed, daily_direction(ed, coldSpells), ice_thresh, roundRes, roundVal);
 }
 
 // ---- Event-file summaries ----
+
+// Whether an events file was written with categories. write_event_netcdf()
+// always defines the variables, all 0 without them; with them every event has
+// a season, even one that has no category.
+static bool has_categories(const EventData& ed) {
+    auto set = [](const std::vector<int>& v) {
+        return std::any_of(v.begin(), v.end(), [](int x) { return x > 0; });
+    };
+    return set(ed.category) || set(ed.season);
+}
 
 CategoryResult category(const std::string& event_file,
                         const std::string& clim_file,
                         const std::vector<std::string>& sst_files,
                         std::string var_name, bool skip_bad_files,
-                        const std::string& hemisphere, int roundVal) {
+                        const std::string& hemisphere, int roundVal, int coldSpells) {
     EventData ed = read_event_netcdf(event_file);
     bool southHemisphere = (hemisphere == "south");
 
@@ -813,18 +833,7 @@ CategoryResult category(const std::string& event_file,
 
     for (int i = 0; i < n; ++i) res.peak_jd[i] = ed.ref_date_jd + ed.date_peak[i];
 
-    // Check if event file already has category data. The "category" NetCDF
-    // variable is always defined by write_event_netcdf() -- filled with 0
-    // when detect_event3() was called with category = FALSE -- so emptiness
-    // alone can't distinguish "no data" from "real all-zero placeholder".
-    // Require at least one real (1-4) category code, mirroring the R-level
-    // check in category3().
-    bool has_precomputed = false;
-    for (int c : ed.category) {
-        if (c >= 1 && c <= 4) { has_precomputed = true; break; }
-    }
-
-    if (has_precomputed) {
+    if (has_categories(ed)) {
         // Use pre-computed category data from event file
         for (int i = 0; i < n; ++i) {
             int cat = ed.category[i];
@@ -837,11 +846,22 @@ CategoryResult category(const std::string& event_file,
             if (sea >= 1 && sea <= 4) res.season[i] = sea;
         }
     } else {
-        // Compute as heatwaveR::category(), which needs each event day's
-        // temperature: read the SST over the climatology grid.
+        // The percentages need each event day's temperature: read the SST
+        // over the climatology grid.
         if (clim_file.empty() || sst_files.empty())
             throw std::runtime_error("Event file has no pre-computed categories; clim_file and "
                                      "sst_file are required to compute them.");
+        // Heatwaves or cold-spells, as recorded by detection. Not guessed from
+        // the sign of the intensities: one pixel with thresh on the wrong side
+        // of seas can have events of the opposite sign.
+        if (ed.coldSpells < 0 && coldSpells < 0)
+            throw std::runtime_error("The event file does not record whether its events are "
+                                     "heatwaves or cold-spells: set coldSpells.");
+        if (ed.coldSpells >= 0 && coldSpells >= 0 && ed.coldSpells != coldSpells)
+            throw std::runtime_error(std::string("The event file records that its events are ") +
+                                     (ed.coldSpells ? "cold-spells" : "heatwaves") +
+                                     ", which contradicts coldSpells.");
+        const bool cold = (ed.coldSpells >= 0 ? ed.coldSpells : coldSpells) != 0;
         ClimData cd = read_clim_for(clim_file, ed);
         SubsetSpec ss = clim_extent_subset(cd);
         GridData gd;
@@ -859,10 +879,6 @@ CategoryResult category(const std::string& event_file,
         }
         const int npixels = gd.nlon * gd.nlat * gd.ndepth;
 
-        // Cold-spells, as heatwaveR: any negative maximum intensity
-        bool coldSpells = false;
-        for (double v : ed.intensity_max) if (v < 0) { coldSpells = true; break; }
-
         // Events grouped by pixel, so each pixel's levels are computed once
         std::vector<int> order(n);
         for (int i = 0; i < n; ++i) order[i] = i;
@@ -879,7 +895,7 @@ CategoryResult category(const std::string& event_file,
             if (px != levels_px) {
                 category_levels(cd.seas.data() + static_cast<size_t>(px) * 366,
                                 cd.thresh.data() + static_cast<size_t>(px) * 366,
-                                roundVal, levels);
+                                roundVal, cold, levels);
                 levels_px = px;
             }
             // The event's days on a dense daily axis (missing days are NaN)
@@ -894,7 +910,7 @@ CategoryResult category(const std::string& event_file,
                 temp[*it - js] = series[it - gd.time_days.begin()];
 
             EventCategory ec = event_category(temp.data(), doy.data(), je - js + 1,
-                                              ed.duration[i], levels, coldSpells);
+                                              ed.duration[i], levels, cold);
             res.category[i] = ec.category;
             res.p_moderate[i] = ec.p_moderate;
             res.p_strong[i] = ec.p_strong;

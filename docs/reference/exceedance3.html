@@ -9,7 +9,7 @@ for each pixel, without requiring a climatology baseline."><meta property="og:im
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -22,6 +22,7 @@ for each pixel, without requiring a climatology baseline."><meta property="og:im
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/heatwave3.html">Getting started with heatwave3</a></li>
+    <li><a class="dropdown-item" href="../articles/category-rules.html">How event categories are defined</a></li>
     <li><a class="dropdown-item" href="../articles/depth-range.html">Depth-resolved (4D) marine heatwave analysis</a></li>
     <li><a class="dropdown-item" href="../articles/blob-depth-connectivity.html">4D blob connectivity through the water column</a></li>
     <li><a class="dropdown-item" href="../articles/netcdf-output.html">NetCDF output internals</a></li>
@@ -175,11 +176,11 @@ Warnings are still shown. Default <code>FALSE</code>.</p></dd>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Detect periods where SST exceeds 295 K</span></span></span>
 <span class="r-in"><span><span class="fu">exceedance3</span><span class="op">(</span><span class="va">sst_file</span>, <span class="va">event_file</span>, threshold <span class="op">=</span> <span class="fl">295</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Reading climatology from /tmp/file135704065d626.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Reading climatology from /tmp/filec7b478d76217.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -187,7 +188,7 @@ Warnings are still shown. Default <code>FALSE</code>.</p></dd>
   5/6 pixels (83%)
   6/6 pixels (100%)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Found 860 events across 6 pixels</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Writing events to /tmp/file135702e81a0d4.nc...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Writing events to /tmp/filec7b42d38feaa.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

@@ -241,6 +241,7 @@ All functions are suffixed with `3` to avoid namespace conflicts with **`heatwav
 ## Vignettes
 
 - [**Getting started**](https://robwschlegel.github.io/heatwave3/articles/heatwave3.html). Full pipeline walkthrough with spatial blob figures.
+- [**How event categories are defined**](https://robwschlegel.github.io/heatwave3/articles/category-rules.html). The category rules, the reasons for them, and the differences from earlier versions and heatwaveR.
 - [**NetCDF output internals**](https://robwschlegel.github.io/heatwave3/articles/netcdf-output.html). Output file structure, CF compliance, and reading in R/Python/CDO.
 - [**Performance benchmark**](https://robwschlegel.github.io/heatwave3/articles/benchmark.html). **`heatwaveR`** versus **`heatwave3`** timing comparison.
 - [**Parallel performance**](https://robwschlegel.github.io/heatwave3/articles/parallelism.html). In-process `std::thread` parallelism versus R-side (PSOCK) parallelism, with per-platform setup and a comparison against the retired OpenMP backend.

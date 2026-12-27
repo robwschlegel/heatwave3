@@ -110,6 +110,8 @@
 #' With several \code{name}s, each has its own files. Give \code{clim_file},
 #' \code{pctile} and \code{coldSpells} either one value for all or one for each.
 #' The climatologies must be on the same grid.
+#' @param roundVal Decimal places of the category limits (see
+#'   \code{\link{category3}}). Default \code{4}.
 #'
 #' @return Invisibly returns a named character vector of the NetCDF files
 #'   written (a subset of \code{events}, \code{daily}, \code{protoevents}), or a
@@ -164,7 +166,8 @@ detect_event3 <- function(
   compression = 1L,
   skip_bad_files = FALSE,
   quiet = FALSE,
-  pctile = NULL
+  pctile = NULL,
+  roundVal = 4L
 ) {
   if (missing(file_in) || missing(name)) {
     stop("file_in and name must both be provided.", call. = FALSE)
@@ -256,6 +259,7 @@ detect_event3 <- function(
       proto_file = an$protoevents,
       slim = isTRUE(slim),
       pctile = an$pctile,
+      roundVal = as.integer(roundVal),
       lon_range = lon_range,
       lat_range = lat_range
     )
@@ -285,6 +289,7 @@ detect_event3 <- function(
       proto_file = an$protoevents,
       slim = isTRUE(slim),
       pctile = an$pctile,
+      roundVal = as.integer(roundVal),
       lon_range = lon_range,
       lat_range = lat_range,
       time_range = time_range
@@ -424,7 +429,7 @@ detect_event3 <- function(
   # as in heatwaveR
   for (v in names(df)) if (is.double(df[[v]])) df[[v]][is.nan(df[[v]])] <- NA_real_
 
-  if (length(ev$category) > 0 && any(ev$category > 0)) {
+  if (.hw3_has_categories(ev)) {
     cat_lookup <- c(NA_character_, cat_labels)
     df$category <- cat_lookup[ev$category[idx] + 1L]
     df$p_moderate <- ev$p_moderate[idx]

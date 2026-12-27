@@ -79,6 +79,8 @@
 #' @param quiet Logical. Suppress all console output: the progress messages
 #'   and the post-computation summaries? Warnings, such as skipped files, are
 #'   still shown. Default \code{FALSE}.
+#' @param roundVal Decimal places of the category limits (see
+#'   \code{\link{category3}}). Default \code{4}.
 #'
 #' @return Invisibly returns a named character vector of the NetCDF files
 #'   written (\code{clim} plus a subset of \code{events}, \code{daily},
@@ -127,7 +129,8 @@ detect3 <- function(file_in, name,
                     n_threads = NULL,
                     compression = 1L,
                     skip_bad_files = FALSE,
-                    quiet = FALSE) {
+                    quiet = FALSE,
+                    roundVal = 4L) {
 
   daily <- match.arg(daily)
   if (isTRUE(slim) && daily == "none") {
@@ -205,7 +208,8 @@ detect3 <- function(file_in, name,
     slim = isTRUE(slim),
     n_threads = .hw3_nthreads(n_threads),
     compression = .hw3_compression(compression),
-    skip_bad_files = skip_bad_files
+    skip_bad_files = skip_bad_files,
+    roundVal = as.integer(roundVal)
   )
 
   written <- Map(function(clim, w) c(clim = clim, w), unique(an$clim_file),

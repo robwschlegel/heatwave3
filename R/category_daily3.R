@@ -31,12 +31,16 @@
 #' @param time_range Character vector of length 2, \code{c(start, end)} dates,
 #'   for example \code{c("2026-05-10", "2026-05-20")}.
 #' @param var_name Name of the SST variable. If \code{NULL}, auto-detected.
-#' @param coldSpells Logical. Categorise marine cold-spells instead of heatwaves?
-#'   Default \code{FALSE}.
+#' @param coldSpells Logical. Are the events cold-spells? Default \code{NULL}:
+#'   as recorded in \code{event_file}, which every file written by
+#'   \code{\link{detect_event3}} does. Only needed for a file that does not
+#'   record it, whose events are otherwise taken to be heatwaves. A value that
+#'   contradicts the file is ignored, with a warning.
 #' @param ice_thresh Numeric. For cold-spells only, days whose threshold is below
 #'   this value (in the SST's units) are assigned category 5 ("ice"), following
 #'   the Marine Heatwave Tracker convention. Default \code{-1.7}. Ignored for
-#'   heatwaves.
+#'   heatwaves. This also applies to days whose category is undefined (see
+#'   \code{\link{category3}}).
 #' @param roundRes Number of decimal places for the returned \code{intensity}.
 #'   Default \code{2}, mirroring the Marine Heatwave Tracker's
 #'   \code{load_sub_cat_clim()} (\code{round(temp - seas, 2)}). Pass
@@ -45,6 +49,8 @@
 #' @param skip_bad_files Logical. When \code{sst_file} is a directory or vector,
 #'   skip unreadable files or files with mismatched grids instead of failing.
 #'   Default \code{FALSE}.
+#' @param roundVal Decimal places of the category limits (see
+#'   \code{\link{category3}}). Default \code{4}.
 #'
 #' @return A \code{data.frame} with one row per pixel per day in the window:
 #'   \code{lon}, \code{lat}, \code{t} (Date), \code{temp}, \code{seas},
@@ -81,9 +87,9 @@
 #' )
 #' }
 category_daily3 <- function(sst_file, clim_file, event_file, time_range,
-                            var_name = NULL, coldSpells = FALSE,
+                            var_name = NULL, coldSpells = NULL,
                             ice_thresh = -1.7, roundRes = 2L,
-                            skip_bad_files = FALSE) {
+                            skip_bad_files = FALSE, roundVal = 4L) {
   if (!file.exists(clim_file)) {
     stop("Climatology file does not exist: ", clim_file, call. = FALSE)
   }
@@ -101,6 +107,7 @@ category_daily3 <- function(sst_file, clim_file, event_file, time_range,
   }
   t_jd <- as.integer(d) + 2440588L
   vn <- if (is.null(var_name)) "" else var_name
+  cold <- if (is.null(coldSpells)) -1L else as.integer(as.logical(coldSpells))
 
   # SST source: single multi-time file, directory, or vector of daily files
   multi <- FALSE
@@ -120,14 +127,15 @@ category_daily3 <- function(sst_file, clim_file, event_file, time_range,
   res <- if (multi) {
     hw3_category_daily_multi(
       sst_file, clim_file, event_file, t_jd_range = t_jd, var_name = vn,
-      coldSpells = coldSpells, ice_thresh = as.double(ice_thresh),
-      roundRes = as.integer(roundRes), skip_bad_files = skip_bad_files
+      coldSpells = cold, ice_thresh = as.double(ice_thresh),
+      roundRes = as.integer(roundRes), skip_bad_files = skip_bad_files,
+      roundVal = as.integer(roundVal)
     )
   } else {
     hw3_category_daily(
       sst_file, clim_file, event_file, t_jd_range = t_jd, var_name = vn,
-      coldSpells = coldSpells, ice_thresh = as.double(ice_thresh),
-      roundRes = as.integer(roundRes)
+      coldSpells = cold, ice_thresh = as.double(ice_thresh),
+      roundRes = as.integer(roundRes), roundVal = as.integer(roundVal)
     )
   }
 

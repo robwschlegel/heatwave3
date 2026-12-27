@@ -281,8 +281,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // hw3_category_daily
-Rcpp::List hw3_category_daily(std::string sst_file, std::string clim_file, std::string event_file, std::vector<int> t_jd_range, std::string var_name, bool coldSpells, double ice_thresh, int roundRes);
-RcppExport SEXP _heatwave3_hw3_category_daily(SEXP sst_fileSEXP, SEXP clim_fileSEXP, SEXP event_fileSEXP, SEXP t_jd_rangeSEXP, SEXP var_nameSEXP, SEXP coldSpellsSEXP, SEXP ice_threshSEXP, SEXP roundResSEXP) {
+Rcpp::List hw3_category_daily(std::string sst_file, std::string clim_file, std::string event_file, std::vector<int> t_jd_range, std::string var_name, int coldSpells, double ice_thresh, int roundRes, int roundVal);
+RcppExport SEXP _heatwave3_hw3_category_daily(SEXP sst_fileSEXP, SEXP clim_fileSEXP, SEXP event_fileSEXP, SEXP t_jd_rangeSEXP, SEXP var_nameSEXP, SEXP coldSpellsSEXP, SEXP ice_threshSEXP, SEXP roundResSEXP, SEXP roundValSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -291,16 +291,17 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string >::type event_file(event_fileSEXP);
     Rcpp::traits::input_parameter< std::vector<int> >::type t_jd_range(t_jd_rangeSEXP);
     Rcpp::traits::input_parameter< std::string >::type var_name(var_nameSEXP);
-    Rcpp::traits::input_parameter< bool >::type coldSpells(coldSpellsSEXP);
+    Rcpp::traits::input_parameter< int >::type coldSpells(coldSpellsSEXP);
     Rcpp::traits::input_parameter< double >::type ice_thresh(ice_threshSEXP);
     Rcpp::traits::input_parameter< int >::type roundRes(roundResSEXP);
-    rcpp_result_gen = Rcpp::wrap(hw3_category_daily(sst_file, clim_file, event_file, t_jd_range, var_name, coldSpells, ice_thresh, roundRes));
+    Rcpp::traits::input_parameter< int >::type roundVal(roundValSEXP);
+    rcpp_result_gen = Rcpp::wrap(hw3_category_daily(sst_file, clim_file, event_file, t_jd_range, var_name, coldSpells, ice_thresh, roundRes, roundVal));
     return rcpp_result_gen;
 END_RCPP
 }
 // hw3_category_daily_multi
-Rcpp::List hw3_category_daily_multi(Rcpp::CharacterVector files, std::string clim_file, std::string event_file, std::vector<int> t_jd_range, std::string var_name, bool coldSpells, double ice_thresh, int roundRes, bool skip_bad_files);
-RcppExport SEXP _heatwave3_hw3_category_daily_multi(SEXP filesSEXP, SEXP clim_fileSEXP, SEXP event_fileSEXP, SEXP t_jd_rangeSEXP, SEXP var_nameSEXP, SEXP coldSpellsSEXP, SEXP ice_threshSEXP, SEXP roundResSEXP, SEXP skip_bad_filesSEXP) {
+Rcpp::List hw3_category_daily_multi(Rcpp::CharacterVector files, std::string clim_file, std::string event_file, std::vector<int> t_jd_range, std::string var_name, int coldSpells, double ice_thresh, int roundRes, bool skip_bad_files, int roundVal);
+RcppExport SEXP _heatwave3_hw3_category_daily_multi(SEXP filesSEXP, SEXP clim_fileSEXP, SEXP event_fileSEXP, SEXP t_jd_rangeSEXP, SEXP var_nameSEXP, SEXP coldSpellsSEXP, SEXP ice_threshSEXP, SEXP roundResSEXP, SEXP skip_bad_filesSEXP, SEXP roundValSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -309,11 +310,12 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string >::type event_file(event_fileSEXP);
     Rcpp::traits::input_parameter< std::vector<int> >::type t_jd_range(t_jd_rangeSEXP);
     Rcpp::traits::input_parameter< std::string >::type var_name(var_nameSEXP);
-    Rcpp::traits::input_parameter< bool >::type coldSpells(coldSpellsSEXP);
+    Rcpp::traits::input_parameter< int >::type coldSpells(coldSpellsSEXP);
     Rcpp::traits::input_parameter< double >::type ice_thresh(ice_threshSEXP);
     Rcpp::traits::input_parameter< int >::type roundRes(roundResSEXP);
     Rcpp::traits::input_parameter< bool >::type skip_bad_files(skip_bad_filesSEXP);
-    rcpp_result_gen = Rcpp::wrap(hw3_category_daily_multi(files, clim_file, event_file, t_jd_range, var_name, coldSpells, ice_thresh, roundRes, skip_bad_files));
+    Rcpp::traits::input_parameter< int >::type roundVal(roundValSEXP);
+    rcpp_result_gen = Rcpp::wrap(hw3_category_daily_multi(files, clim_file, event_file, t_jd_range, var_name, coldSpells, ice_thresh, roundRes, skip_bad_files, roundVal));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -340,8 +342,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // hw3_detect_events
-void hw3_detect_events(std::string file_in, Rcpp::CharacterVector clim_file, Rcpp::CharacterVector events_file, std::string var_name, int minDuration, int minDuration2, bool joinAcrossGaps, int maxGap, int maxGap2, Rcpp::LogicalVector coldSpells, int roundRes, int n_threads, bool category, bool southHemisphere, std::string threshClim2_file, std::string threshClim2_var_name, Rcpp::CharacterVector daily_file, Rcpp::CharacterVector proto_file, int compression, bool slim, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, Rcpp::Nullable<Rcpp::CharacterVector> time_range, Rcpp::NumericVector pctile);
-RcppExport SEXP _heatwave3_hw3_detect_events(SEXP file_inSEXP, SEXP clim_fileSEXP, SEXP events_fileSEXP, SEXP var_nameSEXP, SEXP minDurationSEXP, SEXP minDuration2SEXP, SEXP joinAcrossGapsSEXP, SEXP maxGapSEXP, SEXP maxGap2SEXP, SEXP coldSpellsSEXP, SEXP roundResSEXP, SEXP n_threadsSEXP, SEXP categorySEXP, SEXP southHemisphereSEXP, SEXP threshClim2_fileSEXP, SEXP threshClim2_var_nameSEXP, SEXP daily_fileSEXP, SEXP proto_fileSEXP, SEXP compressionSEXP, SEXP slimSEXP, SEXP lon_rangeSEXP, SEXP lat_rangeSEXP, SEXP time_rangeSEXP, SEXP pctileSEXP) {
+void hw3_detect_events(std::string file_in, Rcpp::CharacterVector clim_file, Rcpp::CharacterVector events_file, std::string var_name, int minDuration, int minDuration2, bool joinAcrossGaps, int maxGap, int maxGap2, Rcpp::LogicalVector coldSpells, int roundRes, int n_threads, bool category, bool southHemisphere, std::string threshClim2_file, std::string threshClim2_var_name, Rcpp::CharacterVector daily_file, Rcpp::CharacterVector proto_file, int compression, bool slim, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, Rcpp::Nullable<Rcpp::CharacterVector> time_range, Rcpp::NumericVector pctile, int roundVal);
+RcppExport SEXP _heatwave3_hw3_detect_events(SEXP file_inSEXP, SEXP clim_fileSEXP, SEXP events_fileSEXP, SEXP var_nameSEXP, SEXP minDurationSEXP, SEXP minDuration2SEXP, SEXP joinAcrossGapsSEXP, SEXP maxGapSEXP, SEXP maxGap2SEXP, SEXP coldSpellsSEXP, SEXP roundResSEXP, SEXP n_threadsSEXP, SEXP categorySEXP, SEXP southHemisphereSEXP, SEXP threshClim2_fileSEXP, SEXP threshClim2_var_nameSEXP, SEXP daily_fileSEXP, SEXP proto_fileSEXP, SEXP compressionSEXP, SEXP slimSEXP, SEXP lon_rangeSEXP, SEXP lat_rangeSEXP, SEXP time_rangeSEXP, SEXP pctileSEXP, SEXP roundValSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< std::string >::type file_in(file_inSEXP);
@@ -368,13 +370,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type lat_range(lat_rangeSEXP);
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::CharacterVector> >::type time_range(time_rangeSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type pctile(pctileSEXP);
-    hw3_detect_events(file_in, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_file, threshClim2_var_name, daily_file, proto_file, compression, slim, lon_range, lat_range, time_range, pctile);
+    Rcpp::traits::input_parameter< int >::type roundVal(roundValSEXP);
+    hw3_detect_events(file_in, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_file, threshClim2_var_name, daily_file, proto_file, compression, slim, lon_range, lat_range, time_range, pctile, roundVal);
     return R_NilValue;
 END_RCPP
 }
 // hw3_detect_events_multi
-void hw3_detect_events_multi(Rcpp::CharacterVector files, Rcpp::CharacterVector clim_file, Rcpp::CharacterVector events_file, std::string var_name, int minDuration, int minDuration2, bool joinAcrossGaps, int maxGap, int maxGap2, Rcpp::LogicalVector coldSpells, int roundRes, int n_threads, bool category, bool southHemisphere, Rcpp::Nullable<Rcpp::CharacterVector> threshClim2_files, std::string threshClim2_var_name, bool skip_bad_files, Rcpp::CharacterVector daily_file, Rcpp::CharacterVector proto_file, int compression, bool slim, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, Rcpp::NumericVector pctile);
-RcppExport SEXP _heatwave3_hw3_detect_events_multi(SEXP filesSEXP, SEXP clim_fileSEXP, SEXP events_fileSEXP, SEXP var_nameSEXP, SEXP minDurationSEXP, SEXP minDuration2SEXP, SEXP joinAcrossGapsSEXP, SEXP maxGapSEXP, SEXP maxGap2SEXP, SEXP coldSpellsSEXP, SEXP roundResSEXP, SEXP n_threadsSEXP, SEXP categorySEXP, SEXP southHemisphereSEXP, SEXP threshClim2_filesSEXP, SEXP threshClim2_var_nameSEXP, SEXP skip_bad_filesSEXP, SEXP daily_fileSEXP, SEXP proto_fileSEXP, SEXP compressionSEXP, SEXP slimSEXP, SEXP lon_rangeSEXP, SEXP lat_rangeSEXP, SEXP pctileSEXP) {
+void hw3_detect_events_multi(Rcpp::CharacterVector files, Rcpp::CharacterVector clim_file, Rcpp::CharacterVector events_file, std::string var_name, int minDuration, int minDuration2, bool joinAcrossGaps, int maxGap, int maxGap2, Rcpp::LogicalVector coldSpells, int roundRes, int n_threads, bool category, bool southHemisphere, Rcpp::Nullable<Rcpp::CharacterVector> threshClim2_files, std::string threshClim2_var_name, bool skip_bad_files, Rcpp::CharacterVector daily_file, Rcpp::CharacterVector proto_file, int compression, bool slim, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, Rcpp::NumericVector pctile, int roundVal);
+RcppExport SEXP _heatwave3_hw3_detect_events_multi(SEXP filesSEXP, SEXP clim_fileSEXP, SEXP events_fileSEXP, SEXP var_nameSEXP, SEXP minDurationSEXP, SEXP minDuration2SEXP, SEXP joinAcrossGapsSEXP, SEXP maxGapSEXP, SEXP maxGap2SEXP, SEXP coldSpellsSEXP, SEXP roundResSEXP, SEXP n_threadsSEXP, SEXP categorySEXP, SEXP southHemisphereSEXP, SEXP threshClim2_filesSEXP, SEXP threshClim2_var_nameSEXP, SEXP skip_bad_filesSEXP, SEXP daily_fileSEXP, SEXP proto_fileSEXP, SEXP compressionSEXP, SEXP slimSEXP, SEXP lon_rangeSEXP, SEXP lat_rangeSEXP, SEXP pctileSEXP, SEXP roundValSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type files(filesSEXP);
@@ -401,13 +404,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type lon_range(lon_rangeSEXP);
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type lat_range(lat_rangeSEXP);
     Rcpp::traits::input_parameter< Rcpp::NumericVector >::type pctile(pctileSEXP);
-    hw3_detect_events_multi(files, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_files, threshClim2_var_name, skip_bad_files, daily_file, proto_file, compression, slim, lon_range, lat_range, pctile);
+    Rcpp::traits::input_parameter< int >::type roundVal(roundValSEXP);
+    hw3_detect_events_multi(files, clim_file, events_file, var_name, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, coldSpells, roundRes, n_threads, category, southHemisphere, threshClim2_files, threshClim2_var_name, skip_bad_files, daily_file, proto_file, compression, slim, lon_range, lat_range, pctile, roundVal);
     return R_NilValue;
 END_RCPP
 }
 // hw3_detect_all
-void hw3_detect_all(Rcpp::CharacterVector files, bool multi, std::string var_name, Rcpp::CharacterVector climatologyPeriod, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, Rcpp::Nullable<Rcpp::CharacterVector> time_range, int depth, Rcpp::Nullable<Rcpp::NumericVector> depth_range, int maxPadLength, int windowHalfWidth, bool smoothPercentile, int smoothPercentileWidth, int roundClm, bool detrend, Rcpp::CharacterVector clim_file, Rcpp::NumericVector pctile, Rcpp::LogicalVector coldSpells, Rcpp::CharacterVector events_file, Rcpp::CharacterVector daily_file, Rcpp::CharacterVector proto_file, int minDuration, int minDuration2, bool joinAcrossGaps, int maxGap, int maxGap2, int roundRes, bool category, bool southHemisphere, Rcpp::Nullable<Rcpp::CharacterVector> threshClim2_files, std::string threshClim2_var_name, bool slim, int n_threads, int compression, bool skip_bad_files);
-RcppExport SEXP _heatwave3_hw3_detect_all(SEXP filesSEXP, SEXP multiSEXP, SEXP var_nameSEXP, SEXP climatologyPeriodSEXP, SEXP lon_rangeSEXP, SEXP lat_rangeSEXP, SEXP time_rangeSEXP, SEXP depthSEXP, SEXP depth_rangeSEXP, SEXP maxPadLengthSEXP, SEXP windowHalfWidthSEXP, SEXP smoothPercentileSEXP, SEXP smoothPercentileWidthSEXP, SEXP roundClmSEXP, SEXP detrendSEXP, SEXP clim_fileSEXP, SEXP pctileSEXP, SEXP coldSpellsSEXP, SEXP events_fileSEXP, SEXP daily_fileSEXP, SEXP proto_fileSEXP, SEXP minDurationSEXP, SEXP minDuration2SEXP, SEXP joinAcrossGapsSEXP, SEXP maxGapSEXP, SEXP maxGap2SEXP, SEXP roundResSEXP, SEXP categorySEXP, SEXP southHemisphereSEXP, SEXP threshClim2_filesSEXP, SEXP threshClim2_var_nameSEXP, SEXP slimSEXP, SEXP n_threadsSEXP, SEXP compressionSEXP, SEXP skip_bad_filesSEXP) {
+void hw3_detect_all(Rcpp::CharacterVector files, bool multi, std::string var_name, Rcpp::CharacterVector climatologyPeriod, Rcpp::Nullable<Rcpp::NumericVector> lon_range, Rcpp::Nullable<Rcpp::NumericVector> lat_range, Rcpp::Nullable<Rcpp::CharacterVector> time_range, int depth, Rcpp::Nullable<Rcpp::NumericVector> depth_range, int maxPadLength, int windowHalfWidth, bool smoothPercentile, int smoothPercentileWidth, int roundClm, bool detrend, Rcpp::CharacterVector clim_file, Rcpp::NumericVector pctile, Rcpp::LogicalVector coldSpells, Rcpp::CharacterVector events_file, Rcpp::CharacterVector daily_file, Rcpp::CharacterVector proto_file, int minDuration, int minDuration2, bool joinAcrossGaps, int maxGap, int maxGap2, int roundRes, bool category, bool southHemisphere, Rcpp::Nullable<Rcpp::CharacterVector> threshClim2_files, std::string threshClim2_var_name, bool slim, int n_threads, int compression, bool skip_bad_files, int roundVal);
+RcppExport SEXP _heatwave3_hw3_detect_all(SEXP filesSEXP, SEXP multiSEXP, SEXP var_nameSEXP, SEXP climatologyPeriodSEXP, SEXP lon_rangeSEXP, SEXP lat_rangeSEXP, SEXP time_rangeSEXP, SEXP depthSEXP, SEXP depth_rangeSEXP, SEXP maxPadLengthSEXP, SEXP windowHalfWidthSEXP, SEXP smoothPercentileSEXP, SEXP smoothPercentileWidthSEXP, SEXP roundClmSEXP, SEXP detrendSEXP, SEXP clim_fileSEXP, SEXP pctileSEXP, SEXP coldSpellsSEXP, SEXP events_fileSEXP, SEXP daily_fileSEXP, SEXP proto_fileSEXP, SEXP minDurationSEXP, SEXP minDuration2SEXP, SEXP joinAcrossGapsSEXP, SEXP maxGapSEXP, SEXP maxGap2SEXP, SEXP roundResSEXP, SEXP categorySEXP, SEXP southHemisphereSEXP, SEXP threshClim2_filesSEXP, SEXP threshClim2_var_nameSEXP, SEXP slimSEXP, SEXP n_threadsSEXP, SEXP compressionSEXP, SEXP skip_bad_filesSEXP, SEXP roundValSEXP) {
 BEGIN_RCPP
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type files(filesSEXP);
@@ -445,13 +449,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
     Rcpp::traits::input_parameter< int >::type compression(compressionSEXP);
     Rcpp::traits::input_parameter< bool >::type skip_bad_files(skip_bad_filesSEXP);
-    hw3_detect_all(files, multi, var_name, climatologyPeriod, lon_range, lat_range, time_range, depth, depth_range, maxPadLength, windowHalfWidth, smoothPercentile, smoothPercentileWidth, roundClm, detrend, clim_file, pctile, coldSpells, events_file, daily_file, proto_file, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, roundRes, category, southHemisphere, threshClim2_files, threshClim2_var_name, slim, n_threads, compression, skip_bad_files);
+    Rcpp::traits::input_parameter< int >::type roundVal(roundValSEXP);
+    hw3_detect_all(files, multi, var_name, climatologyPeriod, lon_range, lat_range, time_range, depth, depth_range, maxPadLength, windowHalfWidth, smoothPercentile, smoothPercentileWidth, roundClm, detrend, clim_file, pctile, coldSpells, events_file, daily_file, proto_file, minDuration, minDuration2, joinAcrossGaps, maxGap, maxGap2, roundRes, category, southHemisphere, threshClim2_files, threshClim2_var_name, slim, n_threads, compression, skip_bad_files, roundVal);
     return R_NilValue;
 END_RCPP
 }
 // hw3_detect_events_array
-Rcpp::List hw3_detect_events_array(Rcpp::NumericVector temp, Rcpp::NumericVector seas, Rcpp::NumericVector thresh, int ntime, int minDuration, bool joinAcrossGaps, int maxGap, bool coldSpells, int roundRes, int n_threads, bool event, bool event_no, bool intensity, bool category);
-RcppExport SEXP _heatwave3_hw3_detect_events_array(SEXP tempSEXP, SEXP seasSEXP, SEXP threshSEXP, SEXP ntimeSEXP, SEXP minDurationSEXP, SEXP joinAcrossGapsSEXP, SEXP maxGapSEXP, SEXP coldSpellsSEXP, SEXP roundResSEXP, SEXP n_threadsSEXP, SEXP eventSEXP, SEXP event_noSEXP, SEXP intensitySEXP, SEXP categorySEXP) {
+Rcpp::List hw3_detect_events_array(Rcpp::NumericVector temp, Rcpp::NumericVector seas, Rcpp::NumericVector thresh, int ntime, int minDuration, bool joinAcrossGaps, int maxGap, bool coldSpells, int roundRes, int n_threads, bool event, bool event_no, bool intensity, bool category, int roundVal);
+RcppExport SEXP _heatwave3_hw3_detect_events_array(SEXP tempSEXP, SEXP seasSEXP, SEXP threshSEXP, SEXP ntimeSEXP, SEXP minDurationSEXP, SEXP joinAcrossGapsSEXP, SEXP maxGapSEXP, SEXP coldSpellsSEXP, SEXP roundResSEXP, SEXP n_threadsSEXP, SEXP eventSEXP, SEXP event_noSEXP, SEXP intensitySEXP, SEXP categorySEXP, SEXP roundValSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -469,7 +474,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type event_no(event_noSEXP);
     Rcpp::traits::input_parameter< bool >::type intensity(intensitySEXP);
     Rcpp::traits::input_parameter< bool >::type category(categorySEXP);
-    rcpp_result_gen = Rcpp::wrap(hw3_detect_events_array(temp, seas, thresh, ntime, minDuration, joinAcrossGaps, maxGap, coldSpells, roundRes, n_threads, event, event_no, intensity, category));
+    Rcpp::traits::input_parameter< int >::type roundVal(roundValSEXP);
+    rcpp_result_gen = Rcpp::wrap(hw3_detect_events_array(temp, seas, thresh, ntime, minDuration, joinAcrossGaps, maxGap, coldSpells, roundRes, n_threads, event, event_no, intensity, category, roundVal));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -485,8 +491,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // hw3_category
-Rcpp::DataFrame hw3_category(std::string event_file, std::string clim_file, std::string hemisphere, int roundVal, Rcpp::Nullable<Rcpp::CharacterVector> sst_files, std::string var_name, bool skip_bad_files);
-RcppExport SEXP _heatwave3_hw3_category(SEXP event_fileSEXP, SEXP clim_fileSEXP, SEXP hemisphereSEXP, SEXP roundValSEXP, SEXP sst_filesSEXP, SEXP var_nameSEXP, SEXP skip_bad_filesSEXP) {
+Rcpp::DataFrame hw3_category(std::string event_file, std::string clim_file, std::string hemisphere, int roundVal, Rcpp::Nullable<Rcpp::CharacterVector> sst_files, std::string var_name, bool skip_bad_files, int coldSpells);
+RcppExport SEXP _heatwave3_hw3_category(SEXP event_fileSEXP, SEXP clim_fileSEXP, SEXP hemisphereSEXP, SEXP roundValSEXP, SEXP sst_filesSEXP, SEXP var_nameSEXP, SEXP skip_bad_filesSEXP, SEXP coldSpellsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -497,7 +503,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::CharacterVector> >::type sst_files(sst_filesSEXP);
     Rcpp::traits::input_parameter< std::string >::type var_name(var_nameSEXP);
     Rcpp::traits::input_parameter< bool >::type skip_bad_files(skip_bad_filesSEXP);
-    rcpp_result_gen = Rcpp::wrap(hw3_category(event_file, clim_file, hemisphere, roundVal, sst_files, var_name, skip_bad_files));
+    Rcpp::traits::input_parameter< int >::type coldSpells(coldSpellsSEXP);
+    rcpp_result_gen = Rcpp::wrap(hw3_category(event_file, clim_file, hemisphere, roundVal, sst_files, var_name, skip_bad_files, coldSpells));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -544,16 +551,16 @@ static const R_CallMethodDef CallEntries[] = {
     {"_heatwave3_hw3_read_clim_nc", (DL_FUNC) &_heatwave3_hw3_read_clim_nc, 2},
     {"_heatwave3_hw3_clim_thresholds", (DL_FUNC) &_heatwave3_hw3_clim_thresholds, 1},
     {"_heatwave3_hw3_read_subset", (DL_FUNC) &_heatwave3_hw3_read_subset, 7},
-    {"_heatwave3_hw3_category_daily", (DL_FUNC) &_heatwave3_hw3_category_daily, 8},
-    {"_heatwave3_hw3_category_daily_multi", (DL_FUNC) &_heatwave3_hw3_category_daily_multi, 9},
+    {"_heatwave3_hw3_category_daily", (DL_FUNC) &_heatwave3_hw3_category_daily, 9},
+    {"_heatwave3_hw3_category_daily_multi", (DL_FUNC) &_heatwave3_hw3_category_daily_multi, 10},
     {"_heatwave3_hw3_file_meta", (DL_FUNC) &_heatwave3_hw3_file_meta, 1},
     {"_heatwave3_hw3_read_daily_nc", (DL_FUNC) &_heatwave3_hw3_read_daily_nc, 1},
-    {"_heatwave3_hw3_detect_events", (DL_FUNC) &_heatwave3_hw3_detect_events, 24},
-    {"_heatwave3_hw3_detect_events_multi", (DL_FUNC) &_heatwave3_hw3_detect_events_multi, 24},
-    {"_heatwave3_hw3_detect_all", (DL_FUNC) &_heatwave3_hw3_detect_all, 35},
-    {"_heatwave3_hw3_detect_events_array", (DL_FUNC) &_heatwave3_hw3_detect_events_array, 14},
+    {"_heatwave3_hw3_detect_events", (DL_FUNC) &_heatwave3_hw3_detect_events, 25},
+    {"_heatwave3_hw3_detect_events_multi", (DL_FUNC) &_heatwave3_hw3_detect_events_multi, 25},
+    {"_heatwave3_hw3_detect_all", (DL_FUNC) &_heatwave3_hw3_detect_all, 36},
+    {"_heatwave3_hw3_detect_events_array", (DL_FUNC) &_heatwave3_hw3_detect_events_array, 15},
     {"_heatwave3_hw3_read_event_nc", (DL_FUNC) &_heatwave3_hw3_read_event_nc, 1},
-    {"_heatwave3_hw3_category", (DL_FUNC) &_heatwave3_hw3_category, 7},
+    {"_heatwave3_hw3_category", (DL_FUNC) &_heatwave3_hw3_category, 8},
     {"_heatwave3_hw3_block_average", (DL_FUNC) &_heatwave3_hw3_block_average, 1},
     {"_heatwave3_hw3_read_metric_summary", (DL_FUNC) &_heatwave3_hw3_read_metric_summary, 3},
     {NULL, NULL, 0}

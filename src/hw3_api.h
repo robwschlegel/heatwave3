@@ -89,6 +89,7 @@ struct DetectParams {
     int maxGap2 = 2;
     bool coldSpells = false;  // set from the Analysis when reading files
     int roundRes = 4;
+    int roundVal = 4;         // decimals of the category levels
     int n_threads = 1;
     bool category = false;
     bool southHemisphere = true;
@@ -150,7 +151,7 @@ struct ArrayDetectOutputs {
 
 // temp, seas and thresh: [npixels * ntime] pixel-major, gap-free daily series,
 // each day paired with its own seas and thresh. Uses p.minDuration,
-// p.joinAcrossGaps, p.maxGap, p.coldSpells, p.roundRes and p.n_threads
+// p.joinAcrossGaps, p.maxGap, p.coldSpells, p.roundRes, p.roundVal and p.n_threads
 // (0 = session default). No files and no console output.
 void detect_events_array(const double* temp, const double* seas, const double* thresh,
                          int npixels, int ntime, const DetectParams& p,
@@ -168,20 +169,23 @@ struct DailyCatResult {
     std::vector<int> event, event_no, category;
 };
 
+// The direction is the one recorded in the events file. coldSpells (0/1, or -1
+// for not given) applies to a file that records none (not given: heatwaves);
+// one that contradicts the file is ignored with a warning.
 DailyCatResult category_daily(const std::string& sst_file,
                               const std::string& clim_file,
                               const std::string& event_file,
                               const std::vector<int>& t_jd_range,
-                              std::string var_name, bool coldSpells,
-                              double ice_thresh, int roundRes);
+                              std::string var_name, int coldSpells,
+                              double ice_thresh, int roundRes, int roundVal = 4);
 
 DailyCatResult category_daily_multi(const std::vector<std::string>& files,
                                     const std::string& clim_file,
                                     const std::string& event_file,
                                     const std::vector<int>& t_jd_range,
-                                    std::string var_name, bool coldSpells,
+                                    std::string var_name, int coldSpells,
                                     double ice_thresh, int roundRes,
-                                    bool skip_bad_files);
+                                    bool skip_bad_files, int roundVal = 4);
 
 // ---- Event-file summaries ----
 
@@ -195,13 +199,16 @@ struct CategoryResult {
 };
 
 // Categories precomputed in the events file are returned as stored;
-// otherwise they are computed as heatwaveR::category() from the climatology
-// and the SST (sst_files: one file or several daily files).
+// otherwise they are computed from the climatology and the SST (sst_files: one
+// file or several daily files). The direction is the one recorded in the
+// events file; coldSpells (0/1, or -1 for not given) is needed only when the
+// file records none, and must not contradict it.
 CategoryResult category(const std::string& event_file,
                         const std::string& clim_file,
                         const std::vector<std::string>& sst_files,
                         std::string var_name, bool skip_bad_files,
-                        const std::string& hemisphere, int roundVal);
+                        const std::string& hemisphere, int roundVal,
+                        int coldSpells = -1);
 
 // One row per (pixel, year), ordered by (pixel_index, year).
 struct BlockAverageResult {

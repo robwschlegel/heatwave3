@@ -1189,6 +1189,8 @@ EventData read_event_netcdf(const std::string& event_file) {
     }
 
     ed.pctile = att_scalar(ncid, NC_GLOBAL, "pctile");
+    double cold = att_scalar(ncid, NC_GLOBAL, "coldSpells");
+    if (!is_na(cold)) ed.coldSpells = cold != 0;
 
     nc_close(ncid);
     return ed;

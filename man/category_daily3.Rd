@@ -10,10 +10,11 @@ category_daily3(
   event_file,
   time_range,
   var_name = NULL,
-  coldSpells = FALSE,
+  coldSpells = NULL,
   ice_thresh = -1.7,
   roundRes = 2L,
-  skip_bad_files = FALSE
+  skip_bad_files = FALSE,
+  roundVal = 4L
 )
 }
 \arguments{
@@ -33,13 +34,17 @@ for example \code{c("2026-05-10", "2026-05-20")}.}
 
 \item{var_name}{Name of the SST variable. If \code{NULL}, auto-detected.}
 
-\item{coldSpells}{Logical. Categorise marine cold-spells instead of heatwaves?
-Default \code{FALSE}.}
+\item{coldSpells}{Logical. Are the events cold-spells? Default \code{NULL}:
+as recorded in \code{event_file}, which every file written by
+\code{\link{detect_event3}} does. Only needed for a file that does not
+record it, whose events are otherwise taken to be heatwaves. A value that
+contradicts the file is ignored, with a warning.}
 
 \item{ice_thresh}{Numeric. For cold-spells only, days whose threshold is below
 this value (in the SST's units) are assigned category 5 ("ice"), following
 the Marine Heatwave Tracker convention. Default \code{-1.7}. Ignored for
-heatwaves.}
+heatwaves. This also applies to days whose category is undefined (see
+\code{\link{category3}}).}
 
 \item{roundRes}{Number of decimal places for the returned \code{intensity}.
 Default \code{2}, mirroring the Marine Heatwave Tracker's
@@ -50,6 +55,9 @@ Default \code{2}, mirroring the Marine Heatwave Tracker's
 \item{skip_bad_files}{Logical. When \code{sst_file} is a directory or vector,
 skip unreadable files or files with mismatched grids instead of failing.
 Default \code{FALSE}.}
+
+\item{roundVal}{Decimal places of the category limits (see
+\code{\link{category3}}). Default \code{4}.}
 }
 \value{
 A \code{data.frame} with one row per pixel per day in the window:

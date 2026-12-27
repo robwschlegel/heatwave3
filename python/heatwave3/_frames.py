@@ -87,6 +87,12 @@ def daily_df(dd: dict, start: int = 0, stop: int | None = None) -> pd.DataFrame:
     return df
 
 
+def has_categories(ev: dict) -> bool:
+    """Whether an event file was written with categories (as has_categories()
+    in hw3_api.cpp): an event without a category still has a season."""
+    return bool((ev["category"] > 0).any() or (ev["season"] > 0).any())
+
+
 def event_df(ev: dict, idx=None) -> pd.DataFrame:
     """Event rows (all, or the 0-based indices `idx`), as .event_df_from_indices()."""
     idx = np.arange(ev["nevents"]) if idx is None else np.asarray(idx, dtype=np.int64)
@@ -104,7 +110,7 @@ def event_df(ev: dict, idx=None) -> pd.DataFrame:
         df[m] = ev[m][idx]
     if len(ev["depth"]) > 0:
         df["depth"] = ev["depth"][idx]
-    if len(ev["category"]) > 0 and (ev["category"] > 0).any():
+    if has_categories(ev):
         df["category"] = CAT_LABELS[np.clip(ev["category"][idx], 0, 4)]
         for p in ("p_moderate", "p_strong", "p_severe", "p_extreme"):
             df[p] = ev[p][idx]

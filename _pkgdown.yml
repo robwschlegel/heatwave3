@@ -25,6 +25,8 @@ navbar:
       menu:
       - text: Getting started with heatwave3
         href: articles/heatwave3.html
+      - text: How event categories are defined
+        href: articles/category-rules.html
       - text: Depth-resolved (4D) marine heatwave analysis
         href: articles/depth-range.html
       - text: 4D blob connectivity through the water column
@@ -93,6 +95,7 @@ articles:
 - title: Workflows
   contents:
   - heatwave3
+  - articles/category-rules
   - netcdf-output
   - parallelism
   - benchmark

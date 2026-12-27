@@ -11,7 +11,8 @@ category3(
   roundVal = 4L,
   S = NULL,
   sst_file = NULL,
-  var_name = NULL
+  var_name = NULL,
+  coldSpells = NULL
 )
 }
 \arguments{
@@ -34,6 +35,11 @@ contain pre-computed categories.}
 
 \item{var_name}{Name of the SST variable in \code{sst_file}; auto-detected
 when \code{NULL}.}
+
+\item{coldSpells}{Logical. Are the events cold-spells? Default \code{NULL}:
+as recorded in the event file, which every file written by
+\code{\link{detect_event3}} does. Only required to compute categories for
+an event file that does not record it.}
 }
 \value{
 A data.frame with columns: event_no, lon, lat, peak_date, category,
@@ -49,15 +55,27 @@ for an event NetCDF file. New analyses should usually set
 detection and avoids a second pass over the files.
 }
 \details{
-Categories follow \code{heatwaveR::category()}. For each event day the
-category limits are the threshold and \code{thresh + k * diff} (k = 1, 2, 3),
-with \code{diff = thresh - seas} and each limit rounded to \code{roundVal}
-decimals. \code{p_moderate} to \code{p_extreme} are the percentages of the
-event's duration (days, rounded to whole numbers) spent in each category,
-and the event's category is the highest one with a non-zero percentage.
-Works for both marine heatwaves and cold-spells (cold-spells are recognised,
-as in heatwaveR, by their negative intensities). The season is that of the
-event's peak month.
+The category of a day is the number of times its temperature exceeds the
+interval between the seasonal climatology and the threshold. The limits are
+the threshold and \code{thresh + k * diff} (k = 1, 2, 3), with
+\code{diff = thresh - seas} and each limit rounded to \code{roundVal}
+decimals. As for detection, the temperature must be beyond the threshold; a
+day exactly on a higher limit belongs to the higher category. The daily
+categories of \code{\link{detect_event3}}, \code{\link{detect_event_array3}}
+and \code{\link{category_daily3}} follow the same rule. \code{p_moderate} to
+\code{p_extreme} are the percentages of the event's duration (days, rounded
+to whole numbers) spent in each category, and the event's category is the
+highest one with a non-zero percentage.
+The season is that of the event's peak month.
+
+The category is undefined on a day whose threshold is not above the seasonal
+climatology (for cold-spells, not below it), as can happen under sea ice,
+where the temperature barely varies: there is no interval to count. Such days
+have no daily category and count towards the event's percentages as gap days
+do, that is, only in its duration. An event with only such days has category
+and percentages \code{NA}; its dates, duration and intensities are
+unaffected. This differs from \code{heatwaveR::category()}, which gives most
+of these days category IV.
 
 If the event file already contains categories, \code{category3()} reads
 those values directly, and \code{clim_file} and \code{sst_file} may be

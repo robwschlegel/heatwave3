@@ -92,9 +92,8 @@ static double round_to(double val, int decimals) {
 }
 
 // ---- Per-day Hobday (2018) category ----
-// 0 = no exceedance (or undefined), 1 = I Moderate ... 4 = IV Extreme.
-// Mirrors the inline event-category thresholds: exceedance measured in
-// multiples of |thresh - seas| above (heatwave) or below (cold-spell) seas.
+// 0 = no exceedance (or undefined), 1 = I Moderate ... 4 = IV Extreme: how
+// many times the anomaly exceeds the interval thresh - seas.
 //
 // The arithmetic lives in the one-day helpers below, shared by the
 // day-of-year form (CategoryLevels, for 366-day climatologies) and the
@@ -102,28 +101,29 @@ static double round_to(double val, int decimals) {
 
 // One day's four levels: the threshold, then thresh + k x diff for k = 1..3,
 // diff = round(thresh - seas, digits), each level rounded and built
-// cumulatively, as heatwaveR. All NaN when seas or thresh is missing.
-static void day_levels(double s, double th, int digits, double* lv) {
-    if (is_na(s) || is_na(th)) {
+// cumulatively, as heatwaveR. All NaN when seas or thresh is missing, and,
+// unlike heatwaveR, when thresh is not above seas (not below it for
+// cold-spells): there is then no interval to count, and the levels would run
+// backwards, making almost any crossing Category IV.
+static void day_levels(double s, double th, int digits, bool coldSpells, double* lv) {
+    double diff = (is_na(s) || is_na(th)) ? NA_DOUBLE : round_to(th - s, digits);
+    if (is_na(diff) || (coldSpells ? diff >= 0 : diff <= 0)) {
         for (int k = 0; k < 4; ++k) lv[k] = NA_DOUBLE;
         return;
     }
-    double diff = round_to(th - s, digits);
     lv[0] = th;
     for (int k = 1; k < 4; ++k) lv[k] = round_to(lv[k - 1] + diff, digits);
 }
 
-// The daily category of one day from its four levels (see daily_category())
+// The category of one day from its four levels, for the daily output and the
+// event percentages alike. The threshold must be crossed, as in detection; a
+// day exactly on a higher level has reached it.
 static int day_category(double temp, const double* lv, bool coldSpells) {
-    if (is_na(temp)) return 0;
-    for (int k = 0; k < 4; ++k)
-        if (is_na(lv[k])) return 0;
-    // A joined gap can miss the threshold yet cross a higher level when
-    // the percentile and seasonal mean are reversed. Require each level
-    // in turn, starting with the actual threshold.
-    for (int k = 0; k < 4; ++k)
-        if (coldSpells ? (temp >= lv[k]) : (temp <= lv[k])) return k;
-    return 4;
+    if (is_na(temp) || is_na(lv[0])) return 0;
+    if (coldSpells ? (temp >= lv[0]) : (temp <= lv[0])) return 0;
+    int k = 1;
+    while (k < 4 && (coldSpells ? (temp <= lv[k]) : (temp >= lv[k]))) ++k;
+    return k;
 }
 
 // The event category over n days (see event_category()). levels_of_day(i, lv)
@@ -134,13 +134,9 @@ static EventCategory event_category_from(const double* temp, int n, int duration
     int count[4] = {0, 0, 0, 0};
     double lv[4];
     for (int i = 0; i < n; ++i) {
-        double t = temp[i];
-        if (is_na(t) || !levels_of_day(i, lv)) continue;
-        for (int k = 0; k < 4; ++k) {
-            // Event percentages include ties, but the counts must stay nested.
-            if (is_na(lv[k]) || (coldSpells ? (t > lv[k]) : (t < lv[k]))) break;
-            ++count[k];
-        }
+        if (!levels_of_day(i, lv)) continue;
+        const int cat = day_category(temp[i], lv, coldSpells);
+        for (int k = 0; k < cat; ++k) ++count[k];
     }
     EventCategory ec;
     if (count[0] == 0) {
@@ -159,10 +155,10 @@ static EventCategory event_category_from(const double* temp, int n, int duration
 }
 
 void category_levels(const double* seas, const double* thresh, int digits,
-                     CategoryLevels& out) {
+                     bool coldSpells, CategoryLevels& out) {
     double lv[4];
     for (int d = 0; d < 366; ++d) {
-        day_levels(seas[d], thresh[d], digits, lv);
+        day_levels(seas[d], thresh[d], digits, coldSpells, lv);
         for (int k = 0; k < 4; ++k) out.level[k][d] = lv[k];
     }
 }
@@ -323,7 +319,7 @@ static PixelEvents detect_dense_events(
                     if (roundRes > 0) intens = round_to(intens, roundRes);
                 }
                 // Hobday (2018) categories describe events: only event days
-                // are categorised, by heatwaveR's rule (category_daily3() too).
+                // are categorised (category_daily3() uses the same rule).
                 double lv[4];
                 if (ev && daily->category && levels_of_day(di, lv))
                     cat = static_cast<signed char>(day_category(tv, lv, coldSpells));
@@ -513,6 +509,7 @@ PixelEvents detect_pixel_events(
     int maxGap2,
     bool coldSpells,
     int roundRes,
+    int roundVal,
     bool category,
     bool southHemisphere,
     const DailyBuffers* daily) {
@@ -583,7 +580,7 @@ PixelEvents detect_pixel_events(
     // category output is wanted
     const bool want_levels = category || (daily != nullptr && daily->category != nullptr);
     CategoryLevels levels;
-    if (want_levels) category_levels(seas, thresh, 4, levels);
+    if (want_levels) category_levels(seas, thresh, roundVal, coldSpells, levels);
 
     return detect_dense_events(
         dense_temp.data(), thresh2 != nullptr ? dense_thresh2.data() : nullptr,
@@ -612,6 +609,7 @@ void detect_events_grid(
     int maxGap2,
     bool coldSpells,
     int roundRes,
+    int roundVal,
     int n_threads,
     bool category,
     bool southHemisphere,
@@ -715,7 +713,7 @@ void detect_events_grid(
             time_jd, doy_arr.data(), ntime,
             minDuration, minDuration2,
             joinAcrossGaps, maxGap, maxGap2,
-            coldSpells, roundRes,
+            coldSpells, roundRes, roundVal,
             category, southHemisphere,
             pdaily_ptr
         );
@@ -768,6 +766,7 @@ void detect_events_array_grid(
     int maxGap,
     bool coldSpells,
     int roundRes,
+    int roundVal,
     int n_threads,
     const DailyBuffers& out) {
 
@@ -806,7 +805,7 @@ void detect_events_array_grid(
             coldSpells, roundRes, /*category=*/false, /*southHemisphere=*/false,
             &pdaily, /*want_events=*/false,
             [&](int t, double* lv) {
-                day_levels(pixel_seas[t], pixel_thresh[t], 4, lv);
+                day_levels(pixel_seas[t], pixel_thresh[t], roundVal, coldSpells, lv);
                 return true;
             });
     }, [](int) {});

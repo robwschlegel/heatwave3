@@ -103,10 +103,17 @@ Both packages reproduce heatwaveR: the climatology, the event metrics, the
 event and daily categories are identical to `heatwaveR::ts2clm()`,
 `detect_event()` and `category()` (including heatwaveR's rounding and its
 sign convention for cold-spells, whose intensities are negative). heatwave3
-differs from heatwaveR in two places, where heatwaveR has known issues: the
-season is that of the event's peak month (December to February = summer in
-the southern hemisphere), and an event is never extended over non-exceeding
-days at the very end of the series.
+differs from heatwaveR in these places:
+
+- The season is that of the event's peak month (December to February = summer
+  in the southern hemisphere).
+- An event is never extended over non-exceeding days at the very end of the
+  series.
+- A day whose threshold is on the wrong side of the seasonal climatology, or
+  equal to it, has no category; heatwaveR gives most of them category IV.
+- A day exactly on the 2x, 3x or 4x limit has the higher category in the daily
+  output too (in heatwaveR only in the event percentages), and a day exactly on
+  the threshold has none (heatwaveR counts it as moderate in the percentages).
 
 For the same input, the R and Python packages give identical results, with two
 exceptions in {func}`~heatwave3.detect_blob3`:

@@ -103,6 +103,7 @@ struct EventData {
     std::vector<double> p_severe;
     std::vector<double> p_extreme;
     std::vector<int> season;
+    int coldSpells = -1;    // 1 cold-spells, 0 heatwaves, -1 not recorded
     int ref_date_jd;
     int nevents;
     // Percentile of the threshold the events were detected with; NaN when the

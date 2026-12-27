@@ -30,7 +30,8 @@ detect_event3(
   compression = 1L,
   skip_bad_files = FALSE,
   quiet = FALSE,
-  pctile = NULL
+  pctile = NULL,
+  roundVal = 4L
 )
 }
 \arguments{
@@ -145,6 +146,9 @@ files, are still shown. Default \code{FALSE}.}
 \code{clim_file} holds several (see \code{\link{ts2clm3}}); \code{NULL}
 (the default) uses the only one. May be a vector: one for each \code{name},
 or several for one \code{name} (see \emph{Several analyses}).}
+
+\item{roundVal}{Decimal places of the category limits (see
+\code{\link{category3}}). Default \code{4}.}
 }
 \value{
 Invisibly returns a named character vector of the NetCDF files

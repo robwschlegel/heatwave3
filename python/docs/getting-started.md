@@ -215,11 +215,14 @@ and lollipops onto any `Axes`.
 ## Categories and annual summaries
 
 {func}`~heatwave3.category3` gives each event its Hobday et al. (2018)
-category and season, exactly as `heatwaveR::category()`. The columns
+category and season. The columns
 `p_moderate` to `p_extreme` are the percentages of the event's days spent in
 each category (whole numbers; days below the threshold within an event are not
 counted, so they can add up to less than 100), and the category is the highest
-one reached on at least one day.
+one reached on at least one day. Days whose threshold is on the wrong side of
+the seasonal climatology have no category. The article [How event categories are
+defined](https://robwschlegel.github.io/heatwave3/articles/category-rules.html)
+gives all the rules.
 
 ```python
 cats = hw3.category3(event_file, clim_file)

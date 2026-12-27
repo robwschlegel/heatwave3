@@ -17,7 +17,7 @@ detection and avoids a second pass over the files."><meta property="og:image" co
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,6 +30,7 @@ detection and avoids a second pass over the files."><meta property="og:image" co
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/heatwave3.html">Getting started with heatwave3</a></li>
+    <li><a class="dropdown-item" href="../articles/category-rules.html">How event categories are defined</a></li>
     <li><a class="dropdown-item" href="../articles/depth-range.html">Depth-resolved (4D) marine heatwave analysis</a></li>
     <li><a class="dropdown-item" href="../articles/blob-depth-connectivity.html">4D blob connectivity through the water column</a></li>
     <li><a class="dropdown-item" href="../articles/netcdf-output.html">NetCDF output internals</a></li>
@@ -84,7 +85,8 @@ detection and avoids a second pass over the files.</p>
 <span>  roundVal <span class="op">=</span> <span class="fl">4L</span>,</span>
 <span>  S <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sst_file <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  var_name <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  var_name <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  coldSpells <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -125,6 +127,13 @@ contain pre-computed categories.</p></dd>
 <dd><p>Name of the SST variable in <code>sst_file</code>; auto-detected
 when <code>NULL</code>.</p></dd>
 
+
+<dt id="arg-coldspells">coldSpells<a class="anchor" aria-label="anchor" href="#arg-coldspells"></a></dt>
+<dd><p>Logical. Are the events cold-spells? Default <code>NULL</code>:
+as recorded in the event file, which every file written by
+<code><a href="detect_event3.html">detect_event3</a></code> does. Only required to compute categories for
+an event file that does not record it.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -134,15 +143,26 @@ percentages), season.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Categories follow <code><a href="https://robwschlegel.github.io/heatwaveR/reference/category.html" class="external-link">heatwaveR::category()</a></code>. For each event day the
-category limits are the threshold and <code>thresh + k * diff</code> (k = 1, 2, 3),
-with <code>diff = thresh - seas</code> and each limit rounded to <code>roundVal</code>
-decimals. <code>p_moderate</code> to <code>p_extreme</code> are the percentages of the
-event's duration (days, rounded to whole numbers) spent in each category,
-and the event's category is the highest one with a non-zero percentage.
-Works for both marine heatwaves and cold-spells (cold-spells are recognised,
-as in heatwaveR, by their negative intensities). The season is that of the
-event's peak month.</p>
+    <p>The category of a day is the number of times its temperature exceeds the
+interval between the seasonal climatology and the threshold. The limits are
+the threshold and <code>thresh + k * diff</code> (k = 1, 2, 3), with
+<code>diff = thresh - seas</code> and each limit rounded to <code>roundVal</code>
+decimals. As for detection, the temperature must be beyond the threshold; a
+day exactly on a higher limit belongs to the higher category. The daily
+categories of <code><a href="detect_event3.html">detect_event3</a></code>, <code><a href="detect_event_array3.html">detect_event_array3</a></code>
+and <code><a href="category_daily3.html">category_daily3</a></code> follow the same rule. <code>p_moderate</code> to
+<code>p_extreme</code> are the percentages of the event's duration (days, rounded
+to whole numbers) spent in each category, and the event's category is the
+highest one with a non-zero percentage.
+The season is that of the event's peak month.</p>
+<p>The category is undefined on a day whose threshold is not above the seasonal
+climatology (for cold-spells, not below it), as can happen under sea ice,
+where the temperature barely varies: there is no interval to count. Such days
+have no daily category and count towards the event's percentages as gap days
+do, that is, only in its duration. An event with only such days has category
+and percentages <code>NA</code>; its dates, duration and intensities are
+unaffected. This differs from <code><a href="https://robwschlegel.github.io/heatwaveR/reference/category.html" class="external-link">heatwaveR::category()</a></code>, which gives most
+of these days category IV.</p>
 <p>If the event file already contains categories, <code>category3()</code> reads
 those values directly, and <code>clim_file</code> and <code>sst_file</code> may be
 omitted. Otherwise both are required, because the percentages are counts of
@@ -160,7 +180,7 @@ days, which need each event day's temperature.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Reading SST data from heatwave3/extdata/sst_test.nc...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Computing climatology with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -171,7 +191,7 @@ days, which need each event day's temperature.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Done.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Grid: 2 lon x 3 lat x 14276 time = 6 pixels</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Detecting events with 1 thread(s)...</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)

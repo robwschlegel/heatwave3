@@ -17,7 +17,7 @@ for example) may cut off.'><meta property="og:image" content="https://robwschleg
 
     <a class="navbar-brand me-2" href="../index.html">heatwave3</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.6.5.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,6 +30,7 @@ for example) may cut off.'><meta property="og:image" content="https://robwschleg
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/heatwave3.html">Getting started with heatwave3</a></li>
+    <li><a class="dropdown-item" href="../articles/category-rules.html">How event categories are defined</a></li>
     <li><a class="dropdown-item" href="../articles/depth-range.html">Depth-resolved (4D) marine heatwave analysis</a></li>
     <li><a class="dropdown-item" href="../articles/blob-depth-connectivity.html">4D blob connectivity through the water column</a></li>
     <li><a class="dropdown-item" href="../articles/netcdf-output.html">NetCDF output internals</a></li>
@@ -87,7 +88,8 @@ for example) may cut off.</p>
 <span>  coldSpells <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  roundRes <span class="op">=</span> <span class="fl">4</span>,</span>
 <span>  outputs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"event"</span>, <span class="st">"intensity"</span>, <span class="st">"category"</span><span class="op">)</span>,</span>
-<span>  n_threads <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  n_threads <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  roundVal <span class="op">=</span> <span class="fl">4</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -142,6 +144,11 @@ Default <code>FALSE</code>.</p></dd>
 <code>NULL</code>: the session default (see <code><a href="getHW3threads.html">setHW3threads</a></code>). Use
 <code>1</code> when the calls themselves run in parallel.</p></dd>
 
+
+<dt id="arg-roundval">roundVal<a class="anchor" aria-label="anchor" href="#arg-roundval"></a></dt>
+<dd><p>Decimal places of the category limits (see
+<code><a href="category3.html">category3</a></code>). Default <code>4</code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -163,7 +170,8 @@ rounded to <code>roundRes</code>; <code>NA</code> where either is missing.</p></
 <dt>category</dt>
 <dd><p>Integer: the daily Hobday et al. (2018) category, 1 (I
 Moderate) to 4 (IV Extreme), on event days beyond the threshold;
-0 on all other days.</p></dd>
+0 on all other days, and where the category is undefined
+(see <code><a href="category3.html">category3</a></code>).</p></dd>
 
 
 </dl><p>A pixel with no temperature or no <code>seas</code> at all gets <code>FALSE</code>,

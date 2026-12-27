@@ -114,11 +114,11 @@ event_file <- tempfile(fileext = ".nc")
 
 # Detect periods where SST exceeds 295 K
 exceedance3(sst_file, event_file, threshold = 295)
-#> Reading climatology from /tmp/file135704065d626.nc...
+#> Reading climatology from /tmp/filec7b478d76217.nc...
 #> Reading SST data from heatwave3/extdata/sst_test.nc...
 #> Grid: 2 lon x 3 lat x 14276 time = 6 pixels
 #> Detecting events with 1 thread(s)...
-#>
+#> 
   1/6 pixels (16%)
   2/6 pixels (33%)
   3/6 pixels (50%)
@@ -126,7 +126,7 @@ exceedance3(sst_file, event_file, threshold = 295)
   5/6 pixels (83%)
   6/6 pixels (100%)
 #> Found 860 events across 6 pixels
-#> Writing events to /tmp/file135702e81a0d4.nc...
+#> Writing events to /tmp/filec7b42d38feaa.nc...
 #> Done.
 # }
 ```
